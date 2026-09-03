@@ -5,9 +5,8 @@ on:
     inputs:
       kit_ref:
         description: Immutable agent-experiment-kit tag or commit
-        required: false
+        required: true
         type: string
-        default: main
     secrets:
       KIT_REPOSITORY_TOKEN:
         description: Optional token able to read the private kit repository
@@ -33,7 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: raydeStar/agent-experiment-kit
-          ref: ${{ inputs.kit_ref || 'main' }}
+          ref: ${{ inputs.kit_ref }}
           token: ${{ secrets.KIT_REPOSITORY_TOKEN || github.token }}
           path: .agent-experiment-kit
 
