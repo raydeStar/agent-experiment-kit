@@ -1,16 +1,6 @@
 name: Evidence gate
 
 on:
-  workflow_call:
-    inputs:
-      kit_ref:
-        description: Immutable agent-experiment-kit tag or commit
-        required: true
-        type: string
-    secrets:
-      KIT_REPOSITORY_TOKEN:
-        description: Optional token able to read the private kit repository
-        required: false
   pull_request:
   push:
     branches: [main]
@@ -22,22 +12,13 @@ jobs:
   evidence-gate:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out caller
-        uses: actions/checkout@v4
+      - name: Check out source
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Check out the gate implementation
-        if: github.repository != 'raydeStar/agent-experiment-kit'
-        uses: actions/checkout@v4
-        with:
-          repository: raydeStar/agent-experiment-kit
-          ref: ${{ inputs.kit_ref }}
-          token: ${{ secrets.KIT_REPOSITORY_TOKEN || github.token }}
-          path: .agent-experiment-kit
-
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -45,14 +26,9 @@ jobs:
       - name: Install the gate
         shell: bash
         run: |
-          if [ "${GITHUB_REPOSITORY}" = "raydeStar/agent-experiment-kit" ]; then
-            python -m pip install -e '.[test]'
-          else
-            python -m pip install './.agent-experiment-kit'
-          fi
+          python -m pip install -e '.[test]'
 
       - name: Run kit behavioral tests
-        if: github.repository == 'raydeStar/agent-experiment-kit'
         run: python -m pytest
 
       - name: Enforce experiment evidence

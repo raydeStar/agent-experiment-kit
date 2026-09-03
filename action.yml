@@ -1,0 +1,33 @@
+name: Agent Experiment Evidence Gate
+description: Validate evidence-first experiment contracts in the checked-out repository.
+
+inputs:
+  changed-base:
+    description: Optional pull-request base SHA for protected-runtime enforcement.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+        cache: pip
+
+    - name: Install immutable gate package
+      shell: bash
+      run: python -m pip install "${GITHUB_ACTION_PATH}"
+
+    - name: Enforce experiment evidence
+      shell: bash
+      env:
+        AEK_CHANGED_BASE: ${{ inputs.changed-base }}
+      run: |
+        if [ -n "${AEK_CHANGED_BASE}" ]; then
+          aek --repository-root "${GITHUB_WORKSPACE}" validate --git-provenance --changed-base "${AEK_CHANGED_BASE}"
+        else
+          aek --repository-root "${GITHUB_WORKSPACE}" validate --git-provenance
+        fi
+

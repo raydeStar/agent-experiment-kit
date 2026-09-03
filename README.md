@@ -2,7 +2,8 @@
 
 Reusable evidence-first contracts for agent, model, harness, and product
 experiments. It combines a decision skill with deterministic JSON contracts, a
-CLI, behavioral tests, and a reusable GitHub Actions gate.
+CLI, behavioral tests, and a private-repository-compatible composite GitHub
+Action.
 
 The kit enforces a narrow bargain: predeclare one candidate, freeze its
 configuration, derive metrics from hashed per-item observations, beat a paired
