@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "experiments_root": "experiments",
+  "require_git_precommit": true,
+  "require_exact_repeat": true,
+  "require_disjoint_holdout": true,
+  "require_product_guardrail_for_promotion": true,
+  "preserve_rejected_evidence": true,
+  "remove_rejected_runtime_paths": true,
+  "allowed_claim_lanes": [
+    "model-capacity",
+    "harness-capability",
+    "product-quality"
+  ]
+}
+

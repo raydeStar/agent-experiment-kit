@@ -1,0 +1,16 @@
+{
+  "model": {
+    "provider": "exact-provider",
+    "id": "exact-model-id",
+    "revision": "exact-model-revision",
+    "quantization": "exact-quantization-or-not-applicable",
+    "context_tokens": 8192,
+    "temperature": 0,
+    "max_output_tokens": 512,
+    "seed": null
+  },
+  "prompt_hash": "replace-with-sha256",
+  "settings_hash": "replace-with-sha256",
+  "tool_manifest_hash": "replace-with-sha256",
+  "hardware_and_runtime": "record relevant accelerator, memory, runtime, and endpoint identity"
+}
