@@ -28,7 +28,9 @@ baseline state while preserving its evidence.
 - Rejected candidates fail validation while any declared runtime content still
   differs from the baseline commit.
 - Protected runtime changes fail CI unless the current PR contains a valid
-  promotion measured from the current merge base and unchanged candidate SHA.
+  accepted experiment measured from the current merge base and unchanged candidate SHA.
+- `benchmark-qualified` and `contract-verified` are distinct terminal decisions;
+  deterministic hardening cannot masquerade as benchmark uplift.
 - Git provenance can require the manifest to be committed before result files.
 
 ## Install and verify
@@ -44,6 +46,7 @@ aek --repository-root . validate --git-provenance
 ```powershell
 aek --repository-root . init `
   --id exp-verifier-v1 `
+  --claim-scope benchmark-uplift `
   --lane harness-capability `
   --hypothesis "A bounded read-back verifier improves strict completion by 0.10." `
   --mechanism bounded-read-back `
@@ -68,7 +71,7 @@ Then use:
 
 ```powershell
 aek --repository-root . compare --id exp-verifier-v1 --output experiments/exp-verifier-v1/comparison.json
-aek --repository-root . finalize --id exp-verifier-v1 --decision promoted --reason "All sealed gates passed."
+aek --repository-root . finalize --id exp-verifier-v1 --decision benchmark-qualified --reason "All sealed gates passed."
 aek --repository-root . validate --id exp-verifier-v1 --git-provenance
 ```
 

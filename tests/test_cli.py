@@ -19,6 +19,8 @@ def init_args(root: Path) -> list[str]:
         "init",
         "--id",
         "exp-cli-contract",
+        "--claim-scope",
+        "benchmark-uplift",
         "--lane",
         "model-capacity",
         "--hypothesis",

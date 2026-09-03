@@ -1,8 +1,15 @@
 # Scientific acceptance contract
 
 Agent Experiment Kit uses **operational acceptance**, not the claim that an
-empirical hypothesis has been proven true. A promotion means the committed
+empirical hypothesis has been proven true. An acceptance means the committed
 evidence supports one predeclared change under one predeclared decision rule.
+
+The terminal decision states the claim's scope:
+
+- `benchmark-qualified` supports a predeclared benchmark-uplift claim in one
+  lane.
+- `contract-verified` supports a deterministic contract-hardening claim and
+  explicitly does not claim benchmark uplift.
 
 ## Unit of evidence
 
@@ -28,7 +35,7 @@ A phase passes only when:
 2. both arms pass their row-derived guardrails; and
 3. the lower confidence bound meets or exceeds the minimum practical effect.
 
-Promotion additionally requires an unchanged candidate source SHA across all
+Acceptance additionally requires an unchanged candidate source SHA across all
 runs, exact reproduction, later disjoint validation, product guardrails, lane
 identity, unexposed holdout answers, and immutable Git provenance.
 

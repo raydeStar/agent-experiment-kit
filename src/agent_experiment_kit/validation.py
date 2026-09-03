@@ -446,18 +446,27 @@ def validate_manifest(
 
     if verdict:
         decision = verdict["decision"]
-        if decision == "promoted":
+        if decision in {"benchmark-qualified", "contract-verified"}:
+            expected_scope = (
+                "benchmark-uplift"
+                if decision == "benchmark-qualified"
+                else "contract-hardening"
+            )
+            if manifest["claim_scope"] != expected_scope:
+                errors.append(
+                    "unsupported acceptance claim: verdict decision and claim scope differ"
+                )
             if verdict["claim_lane"] != manifest["lane"]:
                 errors.append(
-                    "unsupported promotion claim: verdict lane differs from experiment lane"
+                    "unsupported acceptance claim: verdict lane differs from experiment lane"
                 )
             if holdout["consumed"]:
                 errors.append(
-                    "unsupported promotion claim: the declared holdout was already consumed"
+                    "unsupported acceptance claim: the declared holdout was already consumed"
                 )
             for phase in ("development", "exact-repeat", "validation"):
                 if not reports[phase]["passed"]:
-                    errors.append(f"unsupported promotion claim: {phase} did not pass")
+                    errors.append(f"unsupported acceptance claim: {phase} did not pass")
             product_runs = [
                 run for run in runs if run.get("phase") == "product-guardrail"
             ]
@@ -465,7 +474,7 @@ def validate_manifest(
                 run["guardrails_passed"] for run in product_runs
             ):
                 errors.append(
-                    "unsupported promotion claim: product guardrail evidence is missing or failed"
+                    "unsupported acceptance claim: product guardrail evidence is missing or failed"
                 )
 
     if git_provenance:
@@ -540,7 +549,10 @@ def validate_manifest(
                     root, "merge-base", "--is-ancestor", manifest_commit, candidate_sha
                 )
                 run_git(root, "merge-base", "--is-ancestor", candidate_sha, "HEAD")
-                if verdict and verdict["decision"] == "promoted":
+                if verdict and verdict["decision"] in {
+                    "benchmark-qualified",
+                    "contract-verified",
+                }:
                     for relative in manifest["candidate"]["runtime_paths"]:
                         try:
                             run_git(
@@ -616,11 +628,14 @@ def validate_changed_runtime(
     }
     if not protected:
         return []
-    promoted_paths: set[str] = set()
+    accepted_paths: set[str] = set()
     merge_base = run_git(repository_root, "merge-base", base_ref, "HEAD")
     for manifest_path, manifest in manifests:
         verdict = manifest.get("verdict")
-        if not verdict or verdict.get("decision") != "promoted":
+        if not verdict or verdict.get("decision") not in {
+            "benchmark-qualified",
+            "contract-verified",
+        }:
             continue
         if manifest["repository"]["baseline_sha"] != merge_base:
             continue
@@ -645,8 +660,8 @@ def validate_changed_runtime(
                 )
             except ContractError:
                 continue
-            promoted_paths.add(normalized)
+            accepted_paths.add(normalized)
     return [
-        "protected runtime change lacks a promoted experiment: " + path
-        for path in sorted(protected - promoted_paths)
+        "protected runtime change lacks an accepted experiment: " + path
+        for path in sorted(protected - accepted_paths)
     ]

@@ -32,6 +32,7 @@ def base_manifest() -> dict:
         "id": "exp-clean-contract",
         "revision": 1,
         "status": "planned",
+        "claim_scope": "benchmark-uplift",
         "lane": "harness-capability",
         "hypothesis": "A bounded verifier improves strict success by at least ten points.",
         "mechanism": "bounded-verifier",
@@ -194,9 +195,9 @@ def write_case(root: Path, manifest: dict, cases: list[dict]) -> Path:
 
 
 def promote(manifest: dict, claim_lane: str | None = None) -> None:
-    manifest["status"] = "promoted"
+    manifest["status"] = "benchmark-qualified"
     manifest["verdict"] = {
-        "decision": "promoted",
+        "decision": "benchmark-qualified",
         "claim_lane": claim_lane or manifest["lane"],
         "reason": "All predeclared gates passed.",
         "decided_at": "2026-09-03T13:00:00Z",
@@ -216,11 +217,33 @@ def git(root: Path, *args: str) -> str:
     return completed.stdout.strip()
 
 
-def test_clean_promotion_passes(tmp_path: Path) -> None:
+def test_clean_benchmark_qualification_passes(tmp_path: Path) -> None:
     manifest = base_manifest()
     promote(manifest)
     path = write_case(tmp_path, manifest, complete_runs(manifest))
     assert validate_manifest(path, repository_root=tmp_path) == []
+
+
+def test_contract_verified_cannot_be_reported_as_benchmark_uplift(
+    tmp_path: Path,
+) -> None:
+    manifest = base_manifest()
+    manifest["claim_scope"] = "contract-hardening"
+    manifest["preregistration"]["digest"] = manifest_digest(manifest)
+    manifest["status"] = "contract-verified"
+    manifest["verdict"] = {
+        "decision": "contract-verified",
+        "claim_lane": manifest["lane"],
+        "reason": "The deterministic contract passed all declared controls.",
+        "decided_at": "2026-09-03T13:00:00Z",
+    }
+    path = write_case(tmp_path, manifest, complete_runs(manifest))
+    assert validate_manifest(path, repository_root=tmp_path) == []
+
+    manifest["status"] = "benchmark-qualified"
+    manifest["verdict"]["decision"] = "benchmark-qualified"
+    write_json(path, manifest)
+    assert "verdict decision and claim scope differ" in messages(path, tmp_path)
 
 
 def test_rejects_missing_or_tampered_raw_artifact(tmp_path: Path) -> None:
@@ -300,7 +323,7 @@ def test_rejects_overlap_between_development_and_holdout(tmp_path: Path) -> None
     assert "validation inputs overlap development inputs" in messages(path, tmp_path)
 
 
-def test_rejects_product_quality_promotion_without_product_guardrail(
+def test_rejects_product_quality_acceptance_without_product_guardrail(
     tmp_path: Path,
 ) -> None:
     manifest = base_manifest()
@@ -389,14 +412,14 @@ def test_rejects_exposed_holdout_answers(tmp_path: Path) -> None:
     )
 
 
-def test_rejects_cross_lane_promotion_claim(tmp_path: Path) -> None:
+def test_rejects_cross_lane_acceptance_claim(tmp_path: Path) -> None:
     manifest = base_manifest()
     promote(manifest, "model-capacity")
     path = write_case(tmp_path, manifest, complete_runs(manifest))
     assert "verdict lane differs" in messages(path, tmp_path)
 
 
-def test_protected_runtime_change_requires_promoted_manifest(tmp_path: Path) -> None:
+def test_protected_runtime_change_requires_accepted_manifest(tmp_path: Path) -> None:
     git(tmp_path, "init", "-b", "main")
     git(tmp_path, "config", "user.email", "tests@example.invalid")
     git(tmp_path, "config", "user.name", "Evidence Gate Tests")
@@ -412,7 +435,7 @@ def test_protected_runtime_change_requires_promoted_manifest(tmp_path: Path) -> 
     policy = {"protected_runtime_paths": ["src/**"]}
     errors = validate_changed_runtime(tmp_path, [], base, policy)
     assert errors == [
-        "protected runtime change lacks a promoted experiment: src/runtime.py"
+        "protected runtime change lacks an accepted experiment: src/runtime.py"
     ]
 
     manifest = base_manifest()
@@ -435,7 +458,7 @@ def test_protected_runtime_change_requires_promoted_manifest(tmp_path: Path) -> 
     manifest["repository"]["baseline_sha"] = "f" * 40
     assert validate_changed_runtime(
         tmp_path, [(manifest_path, manifest)], base, policy
-    ) == ["protected runtime change lacks a promoted experiment: src/runtime.py"]
+    ) == ["protected runtime change lacks an accepted experiment: src/runtime.py"]
 
 
 def test_git_provenance_accepts_predeclared_measured_candidate(tmp_path: Path) -> None:
@@ -519,7 +542,7 @@ def test_rejected_candidate_must_be_restored_to_baseline(tmp_path: Path) -> None
     assert validate_manifest(path, repository_root=tmp_path, git_provenance=True) == []
 
 
-def test_compare_and_finalize_write_only_supported_promotion(tmp_path: Path) -> None:
+def test_compare_and_finalize_write_only_supported_acceptance(tmp_path: Path) -> None:
     manifest = base_manifest()
     path = write_case(tmp_path, manifest, complete_runs(manifest))
     comparison = path.parent / "comparison.json"
@@ -546,7 +569,7 @@ def test_compare_and_finalize_write_only_supported_promotion(tmp_path: Path) -> 
                 "--id",
                 manifest["id"],
                 "--decision",
-                "promoted",
+                "benchmark-qualified",
                 "--reason",
                 "All sealed gates passed.",
                 "--decided-at",
@@ -557,5 +580,5 @@ def test_compare_and_finalize_write_only_supported_promotion(tmp_path: Path) -> 
     )
     verdict = json.loads((path.parent / "verdict.json").read_text(encoding="utf-8"))
     report = json.loads(comparison.read_text(encoding="utf-8"))
-    assert verdict["decision"] == "promoted"
+    assert verdict["decision"] == "benchmark-qualified"
     assert report["phases"]["development"]["lower_confidence_bound"] == 1.0

@@ -38,6 +38,7 @@ def command_init(args: argparse.Namespace) -> int:
         "id": args.id,
         "revision": 1,
         "status": "planned",
+        "claim_scope": args.claim_scope,
         "lane": args.lane,
         "hypothesis": args.hypothesis,
         "mechanism": args.mechanism,
@@ -204,6 +205,11 @@ def build_parser() -> argparse.ArgumentParser:
     init = subparsers.add_parser("init", help="predeclare and seal one candidate")
     init.add_argument("--id", required=True)
     init.add_argument(
+        "--claim-scope",
+        choices=["benchmark-uplift", "contract-hardening"],
+        required=True,
+    )
+    init.add_argument(
         "--lane",
         choices=["model-capacity", "harness-capability", "product-quality"],
         required=True,
@@ -241,7 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--git-provenance", action="store_true")
     validate.add_argument(
         "--changed-base",
-        help="git base ref used to reject protected runtime changes without a promoted experiment",
+        help="git base ref used to reject protected runtime changes without an accepted experiment",
     )
     validate.set_defaults(func=command_validate)
 
@@ -258,7 +264,13 @@ def build_parser() -> argparse.ArgumentParser:
     finalize.add_argument("--id", required=True)
     finalize.add_argument(
         "--decision",
-        choices=["promoted", "rejected", "inconclusive", "blocked"],
+        choices=[
+            "benchmark-qualified",
+            "contract-verified",
+            "rejected",
+            "inconclusive",
+            "blocked",
+        ],
         required=True,
     )
     finalize.add_argument(

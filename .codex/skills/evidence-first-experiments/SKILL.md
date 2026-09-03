@@ -16,7 +16,7 @@ parts that can be checked mechanically.
 2. Inspect the worktree, branch, baseline commit, current runtime, and existing
    evidence before proposing a mechanism.
 3. Identify any consumed, public, or contaminated evaluation sets. They may be
-   useful for diagnosis, but they are not fresh promotion evidence.
+   useful for diagnosis, but they are not fresh benchmark-qualification evidence.
 4. Do not start a run while relevant infrastructure, configuration identity, or
    the baseline is unknown.
 
@@ -88,6 +88,8 @@ For rejection:
 - keep diagnostic tooling only when it is clearly non-runtime and independently
   useful.
 
-Lead the handoff with `promoted`, `rejected`, `inconclusive`, or `blocked`.
+Lead the handoff with `benchmark-qualified`, `contract-verified`, `rejected`,
+`inconclusive`, or `blocked`. Never call `contract-verified` evidence a benchmark
+gain.
 Separate proven results from scaffolding and include baseline, commands,
 artifacts, paired outcomes, costs, regressions, and uncertainty.

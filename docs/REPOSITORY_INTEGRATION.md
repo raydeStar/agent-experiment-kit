@@ -2,7 +2,7 @@
 
 Copy `templates/repository-policy.json` to `experiments/policy.json`. Replace
 the example `protected_runtime_paths` with the source and configuration globs
-whose behavior may not merge without measured promotion. The v2 gate's non-negotiable
+whose behavior may not merge without measured acceptance. The v2 gate's non-negotiable
 contract remains preregistration, frozen configuration, exact reproduction,
 disjoint holdout use, lane-scoped claims, evidence retention, and rejected-code
 cleanup.
@@ -29,7 +29,7 @@ fine-grained token with read-only Contents access to this repository. Pin the
 full kit commit SHA in both locations; do not call `main` from a required gate.
 
 Make the caller's `evidence-gate` job a required pull-request check. The workflow
-passes the pull request's base SHA to the validator, so an older promotion for
+passes the pull request's base SHA to the validator, so an older acceptance for
 the same path cannot authorize a new change.
 
 The provenance gate expects two commits:

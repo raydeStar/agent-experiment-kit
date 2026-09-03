@@ -1,6 +1,7 @@
 {
   "note": "Generate the authoritative manifest with `aek init`; this example documents the required decisions without pretending to be sealed evidence.",
   "primary_lane_choices": ["model-capacity", "harness-capability", "product-quality"],
+  "claim_scope_choices": ["benchmark-uplift", "contract-hardening"],
   "required_before_first_run": [
     "one falsifiable hypothesis and one mechanism",
     "baseline commit and candidate runtime paths",
