@@ -25,7 +25,10 @@ def sha256_json(value: Any) -> str:
 
 
 def parse_time(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ContractError(f"invalid timestamp: {value}") from exc
     if parsed.tzinfo is None:
         raise ContractError(f"timestamp must include a timezone: {value}")
     return parsed.astimezone(timezone.utc)
@@ -37,14 +40,33 @@ def utc_now() -> str:
 
 def load_json(path: Path) -> dict[str, Any]:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        return json.loads(
+            path.read_text(encoding="utf-8"),
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                ValueError(f"non-finite JSON number: {value}")
+            ),
+        )
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
         raise ContractError(f"cannot read JSON from {path}: {exc}") from exc
 
 
 def write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ContractError(f"cannot hash artifact {path}: {exc}") from exc
+    return digest.hexdigest()
 
 
 def frozen_manifest_payload(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -72,9 +94,10 @@ def run_git(repository: Path, *args: str) -> str:
 
 def added_in_commit(repository: Path, path: Path) -> str:
     relative = path.resolve().relative_to(repository.resolve()).as_posix()
-    output = run_git(repository, "log", "--diff-filter=A", "--format=%H", "--", relative)
+    output = run_git(
+        repository, "log", "--diff-filter=A", "--format=%H", "--", relative
+    )
     commits = [line for line in output.splitlines() if line]
     if not commits:
         raise ContractError(f"git provenance missing: {relative} has no committed add")
     return commits[-1]
-

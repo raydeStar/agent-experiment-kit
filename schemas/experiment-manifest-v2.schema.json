@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/raydeStar/agent-experiment-kit/schemas/experiment-manifest-v1.schema.json",
-  "title": "Agent Experiment Manifest v1",
+  "$id": "https://github.com/raydeStar/agent-experiment-kit/schemas/experiment-manifest-v2.schema.json",
+  "title": "Agent Experiment Manifest v2",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,7 +10,7 @@
     "preregistration", "evidence", "verdict"
   ],
   "properties": {
-    "schema_version": { "const": "1.0" },
+    "schema_version": { "const": "2.0" },
     "id": { "type": "string", "pattern": "^exp-[a-z0-9][a-z0-9-]{2,63}$" },
     "revision": { "type": "integer", "minimum": 1 },
     "status": { "enum": ["planned", "running", "promoted", "rejected", "inconclusive", "blocked"] },
@@ -30,7 +30,10 @@
       "type": "object", "additionalProperties": false,
       "required": ["runtime_paths"],
       "properties": {
-        "runtime_paths": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+        "runtime_paths": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[^\\0]+$" }
+        }
       }
     },
     "configuration": {
@@ -48,11 +51,22 @@
         "development_slice": { "type": "string", "minLength": 1 },
         "primary_metric": {
           "type": "object", "additionalProperties": false,
-          "required": ["name", "direction", "minimum_delta"],
+          "required": ["name", "direction", "minimum_delta", "analysis"],
           "properties": {
             "name": { "type": "string", "minLength": 1 },
             "direction": { "enum": ["higher", "lower"] },
-            "minimum_delta": { "type": "number" }
+            "minimum_delta": { "type": "number" },
+            "analysis": {
+              "type": "object", "additionalProperties": false,
+              "required": ["method", "confidence_level", "minimum_sample_size", "bootstrap_samples", "seed"],
+              "properties": {
+                "method": { "const": "paired-bootstrap-lower-bound" },
+                "confidence_level": { "type": "number", "exclusiveMinimum": 0.5, "exclusiveMaximum": 1 },
+                "minimum_sample_size": { "type": "integer", "minimum": 2 },
+                "bootstrap_samples": { "type": "integer", "minimum": 1000, "maximum": 1000000 },
+                "seed": { "type": "integer", "minimum": 0 }
+              }
+            }
           }
         },
         "controls": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },

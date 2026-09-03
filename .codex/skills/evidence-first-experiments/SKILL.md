@@ -46,7 +46,9 @@ Use `aek init` to seal:
   metric, direction, minimum improvement, and rollback;
 - an opaque holdout identity and fingerprint without answers or scorer logic.
 
-Commit the manifest before committing or collecting run results. Any change to
+Predeclare the minimum sample size, practical effect threshold, confidence
+level, bootstrap count, and analysis seed. Commit the manifest before committing
+or collecting run results. Any change to
 the mechanism, configuration, metric, threshold, routing rule, or holdout is a
 new revision. Do not repair the digest after seeing results; that is a new
 candidate, wearing the old candidate's hat.
@@ -54,9 +56,12 @@ candidate, wearing the old candidate's hat.
 ## Run the gates in order
 
 1. Run paired baseline and candidate arms on the declared development slice.
-2. Preserve raw outputs, artifact hashes, timing, calls, tokens, validity, and
-   resource observations. Alternate arm order when drift or heat may bias it.
-3. If development passes, rerun the exact unchanged candidate. A lucky win whose
+2. Preserve per-item values and input fingerprints in the observations schema,
+   plus raw outputs, artifact hashes, timing, calls, tokens, validity, and
+   resource observations. Let `aek` derive aggregate scores and confidence
+   bounds. Alternate arm order when drift or heat may bias it.
+3. If development passes, rerun the exact unchanged candidate commit on the
+   exact same item set. A lucky win whose
    exact repeat fails is rejected.
 4. Only after the repeat passes, run the disjoint frozen holdout once. If its
    failures influence implementation, mark it consumed and retire that version.
@@ -69,7 +74,9 @@ internals while optimizing. Do not weaken the evaluator.
 
 ## Finalize honestly
 
-Run `aek compare`, then `aek finalize`. Promotion requires development,
+Run `aek compare`, then `aek finalize`. Promotion requires the predeclared lower
+confidence bound—not only the point estimate—to clear the minimum practical
+effect in development,
 exact-repeat, disjoint-validation, and product-guardrail evidence, and its claim
 lane must match the declared lane.
 
@@ -84,4 +91,3 @@ For rejection:
 Lead the handoff with `promoted`, `rejected`, `inconclusive`, or `blocked`.
 Separate proven results from scaffolding and include baseline, commands,
 artifacts, paired outcomes, costs, regressions, and uncertainty.
-

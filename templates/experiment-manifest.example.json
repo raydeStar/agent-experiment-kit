@@ -6,8 +6,8 @@
     "baseline commit and candidate runtime paths",
     "frozen configuration fingerprint",
     "paired control, primary metric, direction, and minimum delta",
+    "minimum sample size, confidence level, bootstrap count, and analysis seed",
     "opaque holdout identity and fingerprint",
     "rollback plan"
   ]
 }
-

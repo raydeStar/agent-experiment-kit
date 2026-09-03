@@ -1,7 +1,8 @@
 # Repository integration
 
-Copy `templates/repository-policy.json` to `experiments/policy.json` and adjust
-only rules that your repository can justify. The v1 gate's non-negotiable
+Copy `templates/repository-policy.json` to `experiments/policy.json`. Replace
+the example `protected_runtime_paths` with the source and configuration globs
+whose behavior may not merge without measured promotion. The v2 gate's non-negotiable
 contract remains preregistration, frozen configuration, exact reproduction,
 disjoint holdout use, lane-scoped claims, evidence retention, and rejected-code
 cleanup.
@@ -14,14 +15,20 @@ on: [pull_request]
 
 jobs:
   evidence:
-    uses: raydeStar/agent-experiment-kit/.github/workflows/evidence-gate.yml@main
+    uses: raydeStar/agent-experiment-kit/.github/workflows/evidence-gate.yml@FULL_COMMIT_SHA
     secrets:
       KIT_REPOSITORY_TOKEN: ${{ secrets.KIT_REPOSITORY_TOKEN }}
 ```
 
-For a private kit repository, `KIT_REPOSITORY_TOKEN` must be a fine-grained token
-with read-only Contents access to this repository. Pin a release tag or commit
-instead of `main` for production callers.
+Before a private caller can resolve this workflow, open this repository's
+**Settings > Actions > General > Access** and allow access from private
+repositories owned by the same account. `KIT_REPOSITORY_TOKEN` must then be a
+fine-grained token with read-only Contents access to this repository. Pin the
+full kit commit SHA; do not call `main` from a required gate.
+
+Make the caller's `evidence-gate` job a required pull-request check. The workflow
+passes the pull request's base SHA to the validator, so an older promotion for
+the same path cannot authorize a new change.
 
 The provenance gate expects two commits:
 
@@ -32,3 +39,5 @@ The provenance gate expects two commits:
 Committing a new manifest alongside already-produced evidence is rejected as
 post-hoc registration.
 
+Run and artifact files are immutable after their first commit. Corrections are
+new runs, never edits to inconvenient evidence.

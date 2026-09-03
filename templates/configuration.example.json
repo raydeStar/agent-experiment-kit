@@ -12,5 +12,10 @@
   "prompt_hash": "replace-with-sha256",
   "settings_hash": "replace-with-sha256",
   "tool_manifest_hash": "replace-with-sha256",
-  "hardware_and_runtime": "record relevant accelerator, memory, runtime, and endpoint identity"
+  "hardware_and_runtime": "record relevant accelerator, memory, runtime, and endpoint identity",
+  "scorer": {
+    "name": "exact-scorer-name",
+    "version": "exact-scorer-version",
+    "source_hash": "replace-with-sha256"
+  }
 }

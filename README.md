@@ -5,19 +5,30 @@ experiments. It combines a decision skill with deterministic JSON contracts, a
 CLI, behavioral tests, and a reusable GitHub Actions gate.
 
 The kit enforces a narrow bargain: predeclare one candidate, freeze its
-configuration, beat a paired control, reproduce the win exactly, touch the
-holdout only after reproduction, make claims only in the tested lane, and
-remove rejected runtime code while preserving its evidence.
+configuration, derive metrics from hashed per-item observations, beat a paired
+control with a predeclared uncertainty bound, reproduce the win on the exact
+item set and source revision, touch a disjoint holdout only after reproduction,
+make claims only in the tested lane, and restore rejected runtime code to its
+baseline state while preserving its evidence.
 
 ## What is enforced
 
 - Frozen manifest digest and evidence timestamps reject post-hoc declarations.
-- Every run must match the sealed manifest and configuration fingerprints.
+- Every run must match the sealed manifest, configuration fingerprint, and
+  measured source commit.
+- Artifact files are required, SHA-256 verified, immutable after first commit,
+  and used to recompute sample size, metric value, and guardrail state.
+- Baseline and candidate observations must be paired on identical inputs.
+- Promotion uses a predeclared paired-bootstrap lower confidence bound rather
+  than an aggregate point estimate alone.
 - Promotion requires passing development, exact-repeat, disjoint-validation,
   and product-guardrail evidence.
 - `model-capacity`, `harness-capability`, and `product-quality` are independent
   claim lanes.
-- Rejected candidates fail validation while any declared runtime path remains.
+- Rejected candidates fail validation while any declared runtime content still
+  differs from the baseline commit.
+- Protected runtime changes fail CI unless the current PR contains a valid
+  promotion measured from the current merge base and unchanged candidate SHA.
 - Git provenance can require the manifest to be committed before result files.
 
 ## Install and verify
@@ -43,14 +54,17 @@ aek --repository-root . init `
   --development-slice public-dev-v1 `
   --metric strict-completion `
   --minimum-delta 0.10 `
+  --minimum-sample-size 30 `
   --control unchanged-harness `
   --holdout-id opaque-cert-v1 `
   --holdout-fingerprint bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb `
   --rollback "Remove the verifier path and restore the baseline route."
 ```
 
-Commit that manifest before producing evidence. Add immutable run files under
-`experiments/<id>/runs/`, list them in `evidence.runs`, then use:
+Commit that manifest before producing evidence. Store per-item observation
+artifacts under `experiments/<id>/raw/`, reference their hashes from immutable
+run files under `experiments/<id>/runs/`, and list the runs in `evidence.runs`.
+Then use:
 
 ```powershell
 aek --repository-root . compare --id exp-verifier-v1 --output experiments/exp-verifier-v1/comparison.json
@@ -58,9 +72,11 @@ aek --repository-root . finalize --id exp-verifier-v1 --decision promoted --reas
 aek --repository-root . validate --id exp-verifier-v1 --git-provenance
 ```
 
-See [repository integration](docs/REPOSITORY_INTEGRATION.md), the
-[manifest schema](schemas/experiment-manifest-v1.schema.json), the
-[run schema](schemas/run-result-v1.schema.json), and the discoverable skill at
+See [scientific acceptance](docs/SCIENTIFIC_ACCEPTANCE.md),
+[repository integration](docs/REPOSITORY_INTEGRATION.md), the
+[manifest schema](schemas/experiment-manifest-v2.schema.json), the
+[run schema](schemas/run-result-v2.schema.json), the
+[observation schema](schemas/observations-v1.schema.json), and the discoverable skill at
 `.codex/skills/evidence-first-experiments/SKILL.md`.
 
 The portable wrappers `scripts/initialize.py`, `scripts/validate.py`,
@@ -70,7 +86,8 @@ repository and return the gate's exact exit code.
 
 ## Boundaries
 
-This repository does not run benchmark workloads, hide holdout answers, or
-decide whether a metric is meaningful. It makes declared evidence auditable and
-rejects several common forms of self-deception. Alas, wizardry can seal a
-manifest; it cannot make a bad metric wise.
+This repository does not run benchmark workloads, hide holdout answers, prove
+that an untrusted runner executed the command it reports, or decide whether a
+metric is meaningful. It verifies committed evidence and derives its decision
+from that evidence. Trusted-runner attestations remain future work. Alas,
+wizardry can seal a manifest; it cannot make a bad metric wise.
