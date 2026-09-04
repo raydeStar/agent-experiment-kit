@@ -16,7 +16,9 @@ baseline state while preserving its evidence.
 
 - Frozen manifest digest and evidence timestamps reject post-hoc declarations.
 - Every run must match the sealed manifest, configuration fingerprint, and
-  measured source commit.
+  measured source commit. Repository-wide provenance holds the newest accepted
+  candidate for each runtime path to `HEAD`; a later accepted experiment may
+  supersede an earlier candidate without invalidating its historical evidence.
 - Artifact files are required, SHA-256 verified, immutable after first commit,
   and used to recompute sample size, metric value, and guardrail state.
 - Baseline and candidate observations must be paired on identical inputs.

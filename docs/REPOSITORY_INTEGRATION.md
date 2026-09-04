@@ -47,3 +47,9 @@ post-hoc registration.
 
 Run and artifact files are immutable after their first commit. Corrections are
 new runs, never edits to inconvenient evidence.
+
+Successive accepted experiments may change the same protected path. During a
+repository-wide validation, the gate enforces only the newest accepted candidate
+on each path. Earlier manifests still retain immutable declarations, runs, and
+artifacts; validating an earlier experiment by ID continues to report that its
+measured candidate is no longer the current runtime.
