@@ -15,6 +15,7 @@ from .core import (
 )
 from .validation import (
     _observation_map,
+    accepted_runtime_frontier,
     analyze_phases,
     load_policy,
     load_runs,
@@ -94,15 +95,21 @@ def command_validate(args: argparse.Namespace) -> int:
     policy = load_policy(root)
     manifests = _find_manifests(root, args.id)
     failures = 0
-    loaded: list[tuple[Path, dict]] = []
-    for path in manifests:
-        manifest = load_json(path)
-        loaded.append((path, manifest))
+    loaded = [(path, load_json(path)) for path in manifests]
+    frontier = (
+        {}
+        if args.id or not args.git_provenance
+        else accepted_runtime_frontier(root, loaded)
+    )
+    for path, manifest in loaded:
         errors = validate_manifest(
             path,
             repository_root=root,
             git_provenance=args.git_provenance,
             policy=policy,
+            accepted_runtime_head_paths=(
+                None if args.id or not args.git_provenance else frontier.get(path.resolve(), set())
+            ),
         )
         if errors:
             failures += 1

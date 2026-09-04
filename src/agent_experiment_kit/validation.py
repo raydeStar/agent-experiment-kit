@@ -280,6 +280,7 @@ def validate_manifest(
     repository_root: Path | None = None,
     git_provenance: bool = False,
     policy: dict[str, Any] | None = None,
+    accepted_runtime_head_paths: set[str] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     manifest = load_json(manifest_path)
@@ -554,6 +555,12 @@ def validate_manifest(
                     "contract-verified",
                 }:
                     for relative in manifest["candidate"]["runtime_paths"]:
+                        normalized = relative.replace("\\", "/")
+                        if (
+                            accepted_runtime_head_paths is not None
+                            and normalized not in accepted_runtime_head_paths
+                        ):
+                            continue
                         try:
                             run_git(
                                 root,
@@ -562,11 +569,11 @@ def validate_manifest(
                                 candidate_sha,
                                 "HEAD",
                                 "--",
-                                relative,
+                                normalized,
                             )
                         except ContractError:
                             errors.append(
-                                f"candidate runtime changed after measured source SHA: {relative}"
+                                f"candidate runtime changed after measured source SHA: {normalized}"
                             )
 
             for run_path, run in run_entries:
@@ -603,6 +610,64 @@ def validate_manifest(
         except (ContractError, json.JSONDecodeError) as exc:
             errors.append(str(exc))
     return errors
+
+
+def accepted_runtime_frontier(
+    repository_root: Path,
+    manifests: list[tuple[Path, dict[str, Any]]],
+) -> dict[Path, set[str]]:
+    """Return the newest accepted manifest(s) responsible for each runtime path.
+
+    An accepted experiment may deliberately supersede an earlier accepted candidate on the
+    same path. Repository-wide provenance therefore enforces only ancestry-frontier candidates;
+    validating one experiment directly still checks all of that experiment's declared paths.
+    Divergent accepted candidates both remain on the frontier and cannot silently authorize one
+    another.
+    """
+
+    candidates: dict[str, list[tuple[Path, str]]] = {}
+    for manifest_path, manifest in manifests:
+        verdict = manifest.get("verdict") or {}
+        if verdict.get("decision") not in {
+            "benchmark-qualified",
+            "contract-verified",
+        }:
+            continue
+        runs = [run for _, run in load_runs(manifest_path, manifest)]
+        candidate_shas = {
+            run["source_sha"] for run in runs if run.get("arm") == "candidate"
+        }
+        if len(candidate_shas) != 1:
+            continue
+        candidate_sha = next(iter(candidate_shas))
+        for relative in manifest["candidate"]["runtime_paths"]:
+            normalized = relative.replace("\\", "/")
+            candidates.setdefault(normalized, []).append(
+                (manifest_path.resolve(), candidate_sha)
+            )
+
+    frontier: dict[Path, set[str]] = {}
+    for relative, declarations in candidates.items():
+        for manifest_path, candidate_sha in declarations:
+            superseded = False
+            for other_path, other_sha in declarations:
+                if other_path == manifest_path and other_sha == candidate_sha:
+                    continue
+                try:
+                    run_git(
+                        repository_root,
+                        "merge-base",
+                        "--is-ancestor",
+                        candidate_sha,
+                        other_sha,
+                    )
+                except ContractError:
+                    continue
+                superseded = True
+                break
+            if not superseded:
+                frontier.setdefault(manifest_path, set()).add(relative)
+    return frontier
 
 
 def validate_changed_runtime(

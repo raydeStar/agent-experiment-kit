@@ -496,6 +496,88 @@ def test_git_provenance_accepts_predeclared_measured_candidate(tmp_path: Path) -
     assert validate_manifest(path, repository_root=tmp_path, git_provenance=True) == []
 
 
+def test_repository_provenance_allows_sequential_accepted_experiments(
+    tmp_path: Path,
+) -> None:
+    git(tmp_path, "init", "-b", "main")
+    git(tmp_path, "config", "user.email", "tests@example.invalid")
+    git(tmp_path, "config", "user.name", "Evidence Gate Tests")
+    runtime = tmp_path / "src/runtime_candidate.py"
+    runtime.parent.mkdir(parents=True)
+    runtime.write_text("candidate = 0\n", encoding="utf-8")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "Baseline")
+    first_baseline = git(tmp_path, "rev-parse", "HEAD")
+
+    first = base_manifest()
+    first["id"] = "exp-first-accepted"
+    first["repository"]["baseline_sha"] = first_baseline
+    first["preregistration"]["digest"] = manifest_digest(first)
+    first_path = write_case(tmp_path, first, [])
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "Predeclare first experiment")
+
+    runtime.write_text("candidate = 1\n", encoding="utf-8")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "Implement first candidate")
+    first_candidate = git(tmp_path, "rev-parse", "HEAD")
+    first_cases = complete_runs(first)
+    for case in first_cases:
+        case["result"]["source_sha"] = (
+            first_baseline
+            if case["result"]["arm"] == "baseline"
+            else first_candidate
+        )
+    promote(first)
+    first_path = write_case(tmp_path, first, first_cases)
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "Accept first experiment")
+    second_baseline = git(tmp_path, "rev-parse", "HEAD")
+
+    second = base_manifest()
+    second["id"] = "exp-second-accepted"
+    second["repository"]["baseline_sha"] = second_baseline
+    second["repository"]["branch"] = "experiment/second-candidate"
+    second["preregistration"]["digest"] = manifest_digest(second)
+    second_path = write_case(tmp_path, second, [])
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "Predeclare second experiment")
+
+    runtime.write_text("candidate = 2\n", encoding="utf-8")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "Implement second candidate")
+    second_candidate = git(tmp_path, "rev-parse", "HEAD")
+    second_cases = complete_runs(second)
+    for case in second_cases:
+        case["result"]["source_sha"] = (
+            second_baseline
+            if case["result"]["arm"] == "baseline"
+            else second_candidate
+        )
+    promote(second)
+    second_path = write_case(tmp_path, second, second_cases)
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-m", "Accept second experiment")
+
+    assert "candidate runtime changed after measured source SHA" in messages(
+        first_path, tmp_path, git_provenance=True
+    )
+    assert validate_manifest(
+        second_path, repository_root=tmp_path, git_provenance=True
+    ) == []
+    assert (
+        main(
+            [
+                "--repository-root",
+                str(tmp_path),
+                "validate",
+                "--git-provenance",
+            ]
+        )
+        == 0
+    )
+
+
 def test_rejected_candidate_must_be_restored_to_baseline(tmp_path: Path) -> None:
     git(tmp_path, "init", "-b", "main")
     git(tmp_path, "config", "user.email", "tests@example.invalid")
