@@ -193,17 +193,23 @@ def test_a_file_deleted_and_re_added_through_a_merge_keeps_its_first_commit(
     tmp_path: Path,
 ) -> None:
     repository(tmp_path)
+    # The side branch forks before the failed run exists, so the failed run is
+    # not in its history. Plain `git log -- path` follows only the side branch
+    # through the merge and would report the re-add as the first commit.
+    git(tmp_path, "branch", "side")
     evidence = tmp_path / "experiments" / "exp-history" / "runs" / "validation.json"
     evidence.parent.mkdir(parents=True)
-    evidence.write_text('{"result": "failed"}\n', encoding="utf-8")
+    evidence.write_text('{"result": "failed"}' + chr(10), encoding="utf-8")
     first = commit(tmp_path, "Record a failed run")
     evidence.unlink()
     commit(tmp_path, "Delete it")
-    git(tmp_path, "checkout", "-b", "side")
-    evidence.write_text('{"result": "passed"}\n', encoding="utf-8")
+    git(tmp_path, "checkout", "side")
+    evidence.parent.mkdir(parents=True, exist_ok=True)
+    evidence.write_text('{"result": "passed"}' + chr(10), encoding="utf-8")
     commit(tmp_path, "Record a passing run under the same name")
     git(tmp_path, "checkout", "main")
     git(tmp_path, "merge", "--no-ff", "side", "-m", "Merge")
+    assert evidence.read_text(encoding="utf-8").startswith('{"result": "passed"}')
     assert added_in_commit(tmp_path, evidence) == first
 
 
