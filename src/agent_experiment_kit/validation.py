@@ -403,6 +403,8 @@ def validate_manifest(
         for arm_index, arm in enumerate(("baseline", "candidate")):
             development = development_pair[arm_index]
             repeat = repeat_pair[arm_index]
+            if development is None or repeat is None:
+                continue
             if (
                 development["dataset_id"] != repeat["dataset_id"]
                 or development["dataset_fingerprint"] != repeat["dataset_fingerprint"]

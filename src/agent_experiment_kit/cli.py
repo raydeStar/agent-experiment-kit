@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import __version__
 from .core import (
     ContractError,
     load_json,
@@ -116,7 +117,9 @@ def command_validate(args: argparse.Namespace) -> int:
             git_provenance=args.git_provenance,
             policy=policy,
             accepted_runtime_head_paths=(
-                None if args.id or not args.git_provenance else frontier.get(path.resolve(), set())
+                None
+                if args.id or not args.git_provenance
+                else frontier.get(path.resolve(), set())
             ),
         )
         if errors:
@@ -328,14 +331,23 @@ def command_plan(args: argparse.Namespace) -> int:
     )
     times = round(100 * args.target)
     lines = [
-        f"Rule: lower {100 * confidence_level:g}% bound of the paired difference "
-        f">= {minimum_delta:g}, on {items} items (difference sd {difference_sd:.3f}).",
-        f"One phase passes {times} times in 100 only if the true gain is at least "
-        f"{result['smallest_gain_one_phase']:.3f}.",
-        f"All {result['phases']} gated phases pass {times} times in 100 only if the "
-        f"true gain is at least {result['smallest_gain_all_phases']:.3f}.",
-        f"With no true gain, one phase passes "
-        f"{100 * result['false_pass_if_no_gain']:.2f}% of the time.",
+        (
+            f"Rule: lower {100 * confidence_level:g}% bound of the paired difference "
+            f">= {minimum_delta:g}, on {items} items "
+            f"(difference sd {difference_sd:.3f})."
+        ),
+        (
+            f"One phase passes {times} times in 100 only if the true gain is at "
+            f"least {result['smallest_gain_one_phase']:.3f}."
+        ),
+        (
+            f"All {result['phases']} gated phases pass {times} times in 100 only if "
+            f"the true gain is at least {result['smallest_gain_all_phases']:.3f}."
+        ),
+        (
+            f"With no true gain, one phase passes "
+            f"{100 * result['false_pass_if_no_gain']:.2f}% of the time."
+        ),
     ]
     if args.expected_gain is not None:
         lines.append(
@@ -362,6 +374,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="aek", description="Evidence-first agent experiment gate"
     )
+    parser.add_argument("--version", action="version", version=f"aek {__version__}")
     parser.add_argument("--repository-root", default=".")
     subparsers = parser.add_subparsers(dest="command", required=True)
 

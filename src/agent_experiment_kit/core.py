@@ -40,12 +40,13 @@ def utc_now() -> str:
 
 def load_json(path: Path) -> dict[str, Any]:
     try:
-        return json.loads(
+        loaded: dict[str, Any] = json.loads(
             path.read_text(encoding="utf-8"),
             parse_constant=lambda value: (_ for _ in ()).throw(
                 ValueError(f"non-finite JSON number: {value}")
             ),
         )
+        return loaded
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         raise ContractError(f"cannot read JSON from {path}: {exc}") from exc
 
