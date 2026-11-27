@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
+from typing import Any
 
 from . import __version__
 from .core import (
     ContractError,
     load_json,
     manifest_digest,
+    run_git,
+    sha256_file,
     sha256_json,
     utc_now,
     write_json,
@@ -37,12 +41,39 @@ def _manifest_path(root: Path, experiment_id: str) -> Path:
     return root / "experiments" / experiment_id / "manifest.json"
 
 
+PLACEHOLDER_PREFIX = "replace-with"
+EVIDENCE_ATTRIBUTES = (
+    "# Evidence is hashed byte for byte. Never let git convert its line endings.\n"
+    "* -text\n"
+)
+
+
+def _placeholders(value: Any, trail: str = "") -> list[str]:
+    """Paths of string values that still carry a template placeholder."""
+    found: list[str] = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            found.extend(_placeholders(item, f"{trail}.{key}" if trail else str(key)))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            found.extend(_placeholders(item, f"{trail}[{index}]"))
+    elif isinstance(value, str) and value.startswith(PLACEHOLDER_PREFIX):
+        found.append(trail)
+    return found
+
+
 def command_init(args: argparse.Namespace) -> int:
     root = Path(args.repository_root).resolve()
     path = _manifest_path(root, args.id)
     if path.exists():
         raise ContractError(f"experiment already exists: {path}")
     configuration_snapshot = load_json(Path(args.configuration_file).resolve())
+    placeholders = _placeholders(configuration_snapshot)
+    if placeholders:
+        raise ContractError(
+            "configuration still contains template placeholders: "
+            + ", ".join(placeholders)
+        )
     manifest = {
         "schema_version": "2.0",
         "id": args.id,
@@ -88,8 +119,131 @@ def command_init(args: argparse.Namespace) -> int:
         "verdict": None,
     }
     manifest["preregistration"]["digest"] = manifest_digest(manifest)
+    # Refuse to seal what `validate` would reject a moment later.
+    schema_errors = validate_schema(manifest, "experiment-manifest-v2.schema.json")
+    if schema_errors:
+        raise ContractError(
+            "refusing to seal an invalid manifest: " + "; ".join(schema_errors)
+        )
+    if (root / ".git").exists():
+        try:
+            run_git(root, "cat-file", "-e", f"{args.baseline_sha}^{{commit}}")
+        except ContractError as exc:
+            raise ContractError(
+                f"baseline SHA is not a commit in this repository: {args.baseline_sha}"
+            ) from exc
+    attributes = root / "experiments" / ".gitattributes"
+    if not attributes.exists():
+        attributes.parent.mkdir(parents=True, exist_ok=True)
+        attributes.write_text(EVIDENCE_ATTRIBUTES, encoding="utf-8", newline="\n")
     write_json(path, manifest)
     print(path)
+    return 0
+
+
+def command_record(args: argparse.Namespace) -> int:
+    """Write one run file from an observations artifact and list it in the manifest."""
+    root = Path(args.repository_root).resolve()
+    manifest_path = _manifest_path(root, args.id)
+    manifest = load_json(manifest_path)
+    experiment_dir = manifest_path.parent.resolve()
+    observations_path = Path(args.observations).resolve()
+    try:
+        artifact = observations_path.relative_to(experiment_dir).as_posix()
+    except ValueError as exc:
+        raise ContractError(
+            f"observations must be stored inside {experiment_dir}, "
+            "for example under raw/"
+        ) from exc
+    document = load_json(observations_path)
+    errors = validate_schema(document, "observations-v1.schema.json")
+    if errors:
+        raise ContractError(f"{args.observations}: {errors[0]}")
+    if document["experiment_id"] != manifest["id"]:
+        raise ContractError("observations belong to a different experiment")
+    metric = manifest["evaluation"]["primary_metric"]["name"]
+    if document["metric_name"] != metric:
+        raise ContractError(
+            f"observations measure {document['metric_name']}, "
+            f"but the sealed metric is {metric}"
+        )
+
+    run_id = document["run_id"]
+    reference = f"runs/{run_id}.json"
+    run_path = experiment_dir / reference
+    if run_path.exists() or reference in manifest["evidence"]["runs"]:
+        raise ContractError(
+            f"run already recorded: {reference}. Run files are immutable; "
+            "a correction is a new run with a new id."
+        )
+    rows = document["observations"]
+    identities = sorted(
+        (
+            {"item_id": row["item_id"], "input_fingerprint": row["input_fingerprint"]}
+            for row in rows
+        ),
+        key=lambda identity: identity["item_id"],
+    )
+    values = [float(row["value"]) for row in rows]
+    item_set_fingerprint = sha256_json(identities)
+    holdout = manifest["evaluation"]["holdout"]
+    if args.phase == "validation":
+        dataset_id = args.dataset_id or holdout["id"]
+        dataset_fingerprint = args.dataset_fingerprint or holdout["dataset_fingerprint"]
+    else:
+        dataset_id = args.dataset_id or (
+            manifest["evaluation"]["development_slice"]
+            if args.phase in {"development", "exact-repeat"}
+            else args.phase
+        )
+        dataset_fingerprint = args.dataset_fingerprint or item_set_fingerprint
+    source_sha = args.source_sha
+    if source_sha is None:
+        if args.arm != "baseline":
+            raise ContractError("--source-sha is required for the candidate arm")
+        source_sha = manifest["repository"]["baseline_sha"]
+    started_at = args.started_at or utc_now()
+    run = {
+        "schema_version": "2.0",
+        "id": run_id,
+        "experiment_id": manifest["id"],
+        "phase": args.phase,
+        "arm": args.arm,
+        "manifest_digest": manifest["preregistration"]["digest"],
+        "configuration_fingerprint": manifest["configuration"]["fingerprint"],
+        "source_sha": source_sha,
+        "dataset_id": dataset_id,
+        "dataset_fingerprint": dataset_fingerprint,
+        "item_set_fingerprint": item_set_fingerprint,
+        "runner": {
+            "name": args.runner_name,
+            "version": args.runner_version,
+            "command": args.runner_command,
+        },
+        "started_at": started_at,
+        "ended_at": args.ended_at or started_at,
+        "sample_size": len(values),
+        "primary_value": math.fsum(values) / len(values),
+        "guardrails_passed": all(bool(row["guardrails_passed"]) for row in rows),
+        "artifacts": [
+            {
+                "role": "observations",
+                "path": artifact,
+                "sha256": sha256_file(observations_path),
+            }
+        ],
+    }
+    errors = validate_schema(run, "run-result-v2.schema.json")
+    if errors:
+        raise ContractError(
+            "refusing to write an invalid run file: " + "; ".join(errors)
+        )
+    write_json(run_path, run)
+    manifest["evidence"]["runs"].append(reference)
+    if manifest["status"] == "planned":
+        manifest["status"] = "running"
+    write_json(manifest_path, manifest)
+    print(run_path)
     return 0
 
 
@@ -378,43 +532,131 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--repository-root", default=".")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    init = subparsers.add_parser("init", help="predeclare and seal one candidate")
-    init.add_argument("--id", required=True)
+    lanes = ["model-capacity", "harness-capability", "product-quality"]
+    shown = argparse.ArgumentDefaultsHelpFormatter
+
+    init = subparsers.add_parser(
+        "init", help="predeclare and seal one candidate", formatter_class=shown
+    )
+    init.add_argument("--id", required=True, help="experiment id, exp-<name>")
     init.add_argument(
         "--claim-scope",
         choices=["benchmark-uplift", "contract-hardening"],
         required=True,
+        help="what an acceptance would claim",
     )
     init.add_argument(
-        "--lane",
-        choices=["model-capacity", "harness-capability", "product-quality"],
-        required=True,
+        "--lane", choices=lanes, required=True, help="the one lane the claim is about"
     )
-    init.add_argument("--hypothesis", required=True)
-    init.add_argument("--mechanism", required=True)
-    init.add_argument("--non-goal", action="append", default=[])
-    init.add_argument("--baseline-sha", required=True)
-    init.add_argument("--branch", required=True)
-    init.add_argument("--runtime-path", action="append", required=True)
+    init.add_argument("--hypothesis", required=True, help="one falsifiable sentence")
+    init.add_argument("--mechanism", required=True, help="short name of the mechanism")
+    init.add_argument(
+        "--non-goal", action="append", default=[], help="out of scope; repeatable"
+    )
+    init.add_argument(
+        "--baseline-sha",
+        required=True,
+        help="full commit SHA the candidate starts from",
+    )
+    init.add_argument("--branch", required=True, help="branch the candidate lives on")
+    init.add_argument(
+        "--runtime-path",
+        action="append",
+        required=True,
+        help="path the candidate may add or change; repeatable",
+    )
     init.add_argument(
         "--configuration-file",
         required=True,
         help="JSON snapshot of model, prompt, tools, settings, and environment",
     )
-    init.add_argument("--development-slice", required=True)
-    init.add_argument("--metric", required=True)
-    init.add_argument("--direction", choices=["higher", "lower"], default="higher")
-    init.add_argument("--minimum-delta", type=float, required=True)
-    init.add_argument("--confidence-level", type=float, default=0.95)
-    init.add_argument("--minimum-sample-size", type=int, required=True)
-    init.add_argument("--bootstrap-samples", type=int, default=10000)
-    init.add_argument("--analysis-seed", type=int, default=20260903)
-    init.add_argument("--control", action="append", required=True)
-    init.add_argument("--holdout-id", required=True)
-    init.add_argument("--holdout-fingerprint", required=True)
-    init.add_argument("--rollback", required=True)
-    init.add_argument("--sealed-at")
+    init.add_argument(
+        "--development-slice", required=True, help="name of the development item set"
+    )
+    init.add_argument("--metric", required=True, help="name of the primary metric")
+    init.add_argument(
+        "--direction",
+        choices=["higher", "lower"],
+        default="higher",
+        help="which direction is better",
+    )
+    init.add_argument(
+        "--minimum-delta",
+        type=float,
+        required=True,
+        help="smallest improvement worth accepting, in the metric's units",
+    )
+    init.add_argument(
+        "--confidence-level",
+        type=float,
+        default=0.95,
+        help="one-sided confidence of the lower bound",
+    )
+    init.add_argument(
+        "--minimum-sample-size",
+        type=int,
+        required=True,
+        help="paired items each phase must have; take it from `aek plan`",
+    )
+    init.add_argument(
+        "--bootstrap-samples", type=int, default=10000, help="bootstrap resamples"
+    )
+    init.add_argument(
+        "--analysis-seed", type=int, default=20260903, help="seed for the bootstrap"
+    )
+    init.add_argument(
+        "--control", action="append", required=True, help="paired control; repeatable"
+    )
+    init.add_argument("--holdout-id", required=True, help="opaque name of the holdout")
+    init.add_argument(
+        "--holdout-fingerprint",
+        required=True,
+        help="SHA-256 identifying the holdout, without its answers",
+    )
+    init.add_argument(
+        "--rollback", required=True, help="how the candidate is removed if rejected"
+    )
+    init.add_argument(
+        "--sealed-at", help="ISO timestamp of the seal; defaults to the current time"
+    )
     init.set_defaults(func=command_init)
+
+    record = subparsers.add_parser(
+        "record",
+        help="write a run file from an observations artifact",
+        formatter_class=shown,
+    )
+    record.add_argument("--id", required=True, help="experiment id")
+    record.add_argument(
+        "--phase",
+        choices=["development", "exact-repeat", "validation", "product-guardrail"],
+        required=True,
+    )
+    record.add_argument("--arm", choices=["baseline", "candidate"], required=True)
+    record.add_argument(
+        "--observations",
+        required=True,
+        help="observations file inside the experiment directory, e.g. raw/<run>.json",
+    )
+    record.add_argument(
+        "--source-sha",
+        help="commit the arm was measured at; the baseline arm defaults to the "
+        "sealed baseline",
+    )
+    record.add_argument(
+        "--dataset-id",
+        help="defaults to the development slice, or the sealed holdout for validation",
+    )
+    record.add_argument(
+        "--dataset-fingerprint",
+        help="defaults to the item-set fingerprint, or the sealed holdout fingerprint",
+    )
+    record.add_argument("--runner-name", required=True, help="what produced the run")
+    record.add_argument("--runner-version", required=True)
+    record.add_argument("--runner-command", required=True, help="the command that ran")
+    record.add_argument("--started-at", help="ISO timestamp; defaults to now")
+    record.add_argument("--ended-at", help="ISO timestamp; defaults to the start time")
+    record.set_defaults(func=command_record)
 
     validate = subparsers.add_parser(
         "validate", help="validate declarations, evidence, and verdicts"

@@ -1,136 +1,174 @@
 # agent-experiment-kit
 
-Reusable evidence-first contracts for agent, model, harness, and product
-experiments. It combines a decision skill with deterministic JSON contracts, a
-CLI, behavioral tests, and a private-repository-compatible composite GitHub
-Action.
+**Know whether a change to your AI agent actually helped, before you ship it.**
 
-The kit enforces a narrow bargain: predeclare one candidate, freeze its
-configuration, derive metrics from hashed per-item observations, beat a paired
-control with a predeclared uncertainty bound, reproduce the win on the exact
-item set and source revision, touch a disjoint holdout only after reproduction,
-make claims only in the tested lane, and restore rejected runtime code to its
-baseline state while preserving its evidence.
+Benchmark scores for agents and models move from run to run. A change that
+looks like a win is often noise, and it ships anyway. This kit is a small
+command-line tool and CI check that makes a claimed improvement earn its place:
 
-## What is enforced
+- the plan is sealed before any result exists;
+- the change is compared with an unchanged baseline on the same items;
+- the gain must clear a confidence bound, happen again, and hold on items it
+  has never seen;
+- a change that fails is removed, and the record of its failure is kept.
 
-- Frozen manifest digest and evidence timestamps reject post-hoc declarations.
-- Every run must match the sealed manifest, configuration fingerprint, and
-  measured source commit. Repository-wide provenance holds the newest accepted
-  candidate for each runtime path to `HEAD`; a later accepted experiment may
-  supersede an earlier candidate without invalidating its historical evidence.
-- Artifact files are required, SHA-256 verified, immutable after first commit,
-  and used to recompute sample size, metric value, and guardrail state.
-- Baseline and candidate observations must be paired on identical inputs.
-- Promotion uses a predeclared paired-bootstrap lower confidence bound rather
-  than an aggregate point estimate alone.
-- Promotion requires passing development, exact-repeat, disjoint-validation,
-  and product-guardrail evidence.
-- `model-capacity`, `harness-capability`, and `product-quality` are independent
-  claim lanes.
-- Rejected candidates fail validation while any declared runtime content still
-  differs from the baseline commit.
-- Protected runtime changes fail CI unless the current PR contains a valid
-  accepted experiment measured from the current merge base and unchanged candidate SHA.
-- `benchmark-qualified` and `contract-verified` are distinct terminal decisions;
-  deterministic hardening cannot masquerade as benchmark uplift.
-- Git provenance can require the manifest to be committed before result files.
+It is for teams who tune prompts, tools, models or routing against a benchmark
+and want a merge gate they can defend. It does not run your benchmark. It
+judges the evidence your runs produce.
 
-## Install and verify
+The ideas behind it are in [seven principles](PRINCIPLES.md), written for
+anyone, with or without a statistics background.
 
-```powershell
-python -m pip install -e ".[test]"
-python -m pytest
+## Try it in five minutes
+
+You need Python 3.10 or newer and git. The package is not on PyPI; install it
+from a clone.
+
+```
+git clone https://github.com/raydeStar/agent-experiment-kit
+cd agent-experiment-kit
+python -m pip install -e .
+python examples/quickstart/run.py
+```
+
+The [quickstart](examples/quickstart/README.md) takes one synthetic experiment
+from a noise measurement to a verdict in a few seconds:
+
+```
+3. Plan: can a test of this size pass the rule?
+   smallest gain that reliably passes all phases: 0.205; predicted gain 0.25 passes all phases about 97% of the time
+6. Run the gated phases in order, stopping at the first that fails
+   development   delta +0.235, lower bound +0.155, passed
+   exact-repeat  delta +0.245, lower bound +0.170, passed
+   validation    delta +0.250, lower bound +0.175, passed
+Verdict: benchmark-qualified
+```
+
+Run it again with `--true-gain 0.02` to watch a real but too-small gain get
+rejected, and its code removed.
+
+## How an experiment runs
+
+| Step | Command | What happens |
+|---|---|---|
+| 1. Measure the noise | `aek noise` | Run the unchanged baseline against itself and see how far identical runs disagree. |
+| 2. Plan the test | `aek plan` | Check that a test of your size can pass at the gain you predict. |
+| 3. Seal the plan | `aek init` | Write a manifest with the hypothesis, metric, minimum delta and sample size, and commit it before any result. |
+| 4. Run and record | your runner, then `aek record` | Save per-item results for the baseline and the candidate, phase by phase. |
+| 5. Compare | `aek compare` | Compute the paired difference and its lower confidence bound for each phase. |
+| 6. Decide | `aek finalize` | Write a verdict, which is refused unless the evidence supports it. |
+| 7. Enforce | `aek validate` | In CI, block a protected change that lacks an accepted experiment. |
+
+The [experiment lifecycle](docs/EXPERIMENT_LIFECYCLE.md) walks through every
+step with its commands, files and rules. Terms are defined in the
+[glossary](docs/GLOSSARY.md).
+
+## What the gate checks
+
+- **The plan came first.** The manifest carries a digest of everything declared
+  in it. A changed declaration fails. With `--git-provenance`, the manifest
+  must be committed before any result, and results after the code they measure.
+- **Evidence is what it says it is.** Every run names the sealed manifest, the
+  frozen configuration and the commit it measured. Artifacts are checked
+  against their SHA-256 and may not change after their first commit. Sample
+  size, metric value and guardrail state are recomputed from the per-item rows.
+- **The comparison is like for like.** Baseline and candidate must cover the
+  same items with the same inputs.
+- **The gain clears a bound.** A phase passes only when the lower confidence
+  bound of the paired difference reaches the minimum delta, at the minimum
+  sample size. A point estimate alone is never enough.
+- **It happened twice, then held.** Acceptance needs the development run, an
+  exact repeat on the same items at the same commit, and a validation run on a
+  disjoint holdout, in that order, plus a product-guardrail run.
+- **Claims stay in their lane.** `model-capacity`, `harness-capability` and
+  `product-quality` are separate. A gain in one is not a claim about another.
+  `benchmark-qualified` and `contract-verified` are different verdicts, so
+  deterministic hardening cannot pass as a benchmark gain.
+- **Failures are cleaned up and kept.** A rejected candidate fails validation
+  while any of its declared runtime code still differs from the baseline. Its
+  evidence stays.
+- **Protected code needs an accepted experiment.** In CI, a pull request that
+  changes a protected path fails unless it contains an accepted experiment
+  measured from the current merge base at the candidate commit.
+
+The decision rule is described in
+[scientific acceptance](docs/SCIENTIFIC_ACCEPTANCE.md).
+
+## What it does not prove
+
+- It does not run workloads, and it cannot attest that a runner executed the
+  command it reports. Timestamps and results are self-reported; the gate checks
+  that they are complete, consistent and unedited. Use a controlled CI runner
+  where fabricated evidence is a real risk.
+- It does not hide holdout answers or sandbox candidate code.
+- It does not decide whether your metric is meaningful. Alas, wizardry can seal
+  a manifest; it cannot make a bad metric wise.
+- An acceptance means the evidence supports one predeclared claim under one
+  predeclared rule. It is not proof that a hypothesis is true.
+
+See the [security policy](SECURITY.md) for the trust boundary.
+
+## Use it in your repository
+
+Add the composite action to a pull-request workflow and list the paths that
+may not change without an accepted experiment.
+[Repository integration](docs/REPOSITORY_INTEGRATION.md) has the workflow, the
+policy file and the commit order the provenance check expects.
+
+```
 aek --repository-root . validate --git-provenance
 ```
 
-## Plan before sealing
+Every command has `--help`. `scripts/*.py` wrap the same commands for
+environments where the `aek` entry point is not on the path; they need the
+package to be importable.
 
-The gate rejects false wins. It cannot tell you, before a run, whether your
-sample could ever clear its bound. Two commands answer that first:
+## For coding agents
 
-```powershell
-aek noise --observations instrument/run-1.json instrument/run-2.json instrument/run-3.json
-aek plan --minimum-delta 0.02 --items 58 --difference-sd 0.37 --expected-gain 0.05
-```
+The kit ships guidance for AI coding agents as well as the CLI:
 
-`aek noise` compares repeated runs of the unchanged baseline and reports how
-far identical runs disagree. `aek plan` reports the smallest true gain the
-lower-bound rule can pass at that sample size, the chance your predicted gain
-passes, and the items needed. Do not seal an experiment whose predicted gain
-passes less than about half the time. See [planning](docs/PLANNING.md), the
-[project checkpoint](docs/PROJECT_CHECKPOINT.md), and the
-[case study](docs/CASE_STUDY_NOISY_INSTRUMENT.md) that prompted them.
+- [`skills/evidence-first-experiments/SKILL.md`](skills/evidence-first-experiments/SKILL.md):
+  the procedure an agent follows to plan, run and judge an experiment.
+- [`agents/experiment-judge.md`](agents/experiment-judge.md): a read-only
+  reviewer that checks one experiment's evidence independently of its builder.
+- Plugin manifests for Claude Code and Codex.
 
-These commands are advisory. They do arithmetic on numbers you supply and never
-touch a manifest, a holdout or the gate's decision.
+The skill and agent use the layout of [ECC](https://github.com/affaan-m/ECC),
+an open-source collection of skills, agents and hooks for coding-agent
+harnesses, so the two install side by side.
+[Using the kit with ECC](docs/USING_WITH_ECC.md) says who does what.
 
-## Start an experiment
+## Documentation
 
-```powershell
-aek --repository-root . init `
-  --id exp-verifier-v1 `
-  --claim-scope benchmark-uplift `
-  --lane harness-capability `
-  --hypothesis "A bounded read-back verifier improves strict completion by 0.10." `
-  --mechanism bounded-read-back `
-  --baseline-sha 0123456789012345678901234567890123456789 `
-  --branch experiment/verifier-v1 `
-  --runtime-path src/runtime/verifier.py `
-  --configuration-file experiment-configuration.json `
-  --development-slice public-dev-v1 `
-  --metric strict-completion `
-  --minimum-delta 0.10 `
-  --minimum-sample-size 30 `
-  --control unchanged-harness `
-  --holdout-id opaque-cert-v1 `
-  --holdout-fingerprint bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb `
-  --rollback "Remove the verifier path and restore the baseline route."
-```
+| Document | Read it for |
+|---|---|
+| [Principles](PRINCIPLES.md) | The seven ideas, in plain language |
+| [Quickstart](examples/quickstart/README.md) | One synthetic experiment, start to verdict |
+| [Experiment lifecycle](docs/EXPERIMENT_LIFECYCLE.md) | Every step, file and rule |
+| [Planning](docs/PLANNING.md) | Noise measurement and whether a test can pass |
+| [Project checkpoint](docs/PROJECT_CHECKPOINT.md) | Ceiling, hit rate and when to stop |
+| [Scientific acceptance](docs/SCIENTIFIC_ACCEPTANCE.md) | The decision rule |
+| [Repository integration](docs/REPOSITORY_INTEGRATION.md) | CI setup |
+| [Using the kit with ECC](docs/USING_WITH_ECC.md) | Working beside a general harness toolkit |
+| [Case study](docs/CASE_STUDY_NOISY_INSTRUMENT.md) | The project that prompted the planning steps |
+| [Glossary](docs/GLOSSARY.md) | Every term used here |
 
-Commit that manifest before producing evidence. Store per-item observation
-artifacts under `experiments/<id>/raw/`, reference their hashes from immutable
-run files under `experiments/<id>/runs/`, and list the runs in `evidence.runs`.
-Then use:
+Schemas: [manifest](schemas/experiment-manifest-v2.schema.json),
+[run file](schemas/run-result-v2.schema.json),
+[observations](schemas/observations-v1.schema.json).
 
-```powershell
-aek --repository-root . compare --id exp-verifier-v1 --output experiments/exp-verifier-v1/comparison.json
-aek --repository-root . finalize --id exp-verifier-v1 --decision benchmark-qualified --reason "All sealed gates passed."
-aek --repository-root . validate --id exp-verifier-v1 --git-provenance
-```
+## Status and versioning
 
-See [scientific acceptance](docs/SCIENTIFIC_ACCEPTANCE.md),
-[repository integration](docs/REPOSITORY_INTEGRATION.md), the
-[manifest schema](schemas/experiment-manifest-v2.schema.json), the
-[run schema](schemas/run-result-v2.schema.json), the
-[observation schema](schemas/observations-v1.schema.json), the skill at
-[`skills/evidence-first-experiments/SKILL.md`](skills/evidence-first-experiments/SKILL.md),
-and the read-only [experiment judge](agents/experiment-judge.md) agent.
+The kit is pre-1.0. It follows semantic versioning, and until 1.0 a minor
+version may change behavior; the [changelog](CHANGELOG.md) says when. Schemas
+carry their own version in the file name, and a change that existing evidence
+would fail is a new schema version.
 
-The portable wrappers `scripts/initialize.py`, `scripts/validate.py`,
-`scripts/compare.py`, `scripts/finalize.py`, `scripts/noise.py`, and
-`scripts/plan.py` expose the same commands when an
-installed console entry point is inconvenient. They always target the current
-repository and return the gate's exact exit code.
+Python 3.10 to 3.13 are tested on Linux and Windows.
 
-## Use with ECC
+## Contributing, security, license
 
-The kit is narrow on purpose: it decides whether a measured improvement is
-real. [ECC](https://github.com/affaan-m/ECC) covers the surrounding harness
-work. The skill and agent here use ECC's layout and frontmatter, with plugin
-manifests for Claude Code and Codex, so both install side by side.
-[Using the kit with ECC](docs/USING_WITH_ECC.md) says who does what, which
-fundamentals stay with the kit, and what to do where the two disagree.
-
-The skill's source is `skills/evidence-first-experiments/SKILL.md`. Identical
-copies under `.agents/skills/` and `.codex/skills/` serve repository-local
-discovery; edit the source and copy it. See [AGENTS.md](AGENTS.md) and the
-[changelog](CHANGELOG.md).
-
-## Boundaries
-
-This repository does not run benchmark workloads, hide holdout answers, prove
-that an untrusted runner executed the command it reports, or decide whether a
-metric is meaningful. It verifies committed evidence and derives its decision
-from that evidence. Trusted-runner attestations remain future work. Alas,
-wizardry can seal a manifest; it cannot make a bad metric wise.
+- [Contributing](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+- Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+- [AGENTS.md](AGENTS.md) lists what must not weaken when changing the gate.
+- MIT licensed; see [LICENSE](LICENSE).

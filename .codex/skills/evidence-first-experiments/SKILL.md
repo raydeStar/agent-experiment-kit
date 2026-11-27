@@ -41,10 +41,11 @@ experiment.
 
 Do this before the first candidate, and again whenever the model, runtime,
 evaluator, limits, or item set change. See `docs/PLANNING.md` and
-`docs/PROJECT_CHECKPOINT.md`.
+`docs/PROJECT_CHECKPOINT.md`. `docs/EXPERIMENT_LIFECYCLE.md` has every
+command, file and rule in order.
 
 1. Run the unchanged baseline against itself, at least twice and preferably
-   five times, and summarise it with `aek noise`. Record how far identical runs
+   five times, and summarize it with `aek noise`. Record how far identical runs
    disagree. Every later result is read against that.
 2. Write the project checkpoint: the ceiling for this model and these limits,
    where failures come from, the hit rate so far, and one dated, numeric
@@ -58,8 +59,8 @@ evaluator, limits, or item set change. See `docs/PLANNING.md` and
   quantization, context, sampling, adapters, or model routing.
 - `harness-capability`: tools, retrieval, evidence, state, permissions,
   verification, recovery, and externally checked task completion.
-- `product-quality`: personality, continuity, UX, safety, latency, reliability,
-  desktop/headless parity, and user-visible regressions.
+- `product-quality`: tone, continuity, UX, safety, latency, reliability,
+  cross-platform parity, and user-visible regressions.
 
 Never translate a gain from one lane into a claim about another. Record the
 other lanes as guardrails or run separate experiments.
@@ -92,7 +93,7 @@ Use `aek init` to seal:
 - the baseline SHA, candidate branch, and every runtime path the candidate may
   add or change;
 - exact configuration fingerprint, paired controls, development slice, primary
-  metric, direction, minimum improvement, and rollback;
+  metric, direction, minimum delta, and rollback;
 - an opaque holdout identity and fingerprint without answers or scorer logic.
 
 The configuration snapshot covers everything that shapes agent behavior: model,
@@ -100,8 +101,8 @@ prompts, tools, settings, and any installed skills, hooks, rules, or learned
 memory. Freeze automatic learning for the duration, and keep both arms on the
 same snapshot apart from the candidate itself.
 
-Predeclare the minimum sample size, practical effect threshold, confidence
-level, bootstrap count, and analysis seed. Commit the manifest before committing
+Predeclare the minimum sample size, confidence level, bootstrap count, and
+analysis seed. Commit the manifest before committing
 or collecting run results. Any change to
 the mechanism, configuration, metric, threshold, routing rule, or holdout is a
 new revision. Do not repair the digest after seeing results; that is a new
@@ -110,15 +111,15 @@ candidate, wearing the old candidate's hat.
 The party that builds the candidate does not edit the acceptance: not the
 evaluator, the item set, the thresholds, or the guardrails.
 
-## Check the behaviour before the outcome
+## Check the behavior before the outcome
 
 A candidate that changes what the agent is asked to do must first show that the
 agent does it.
 
-1. Name what in the trace shows the new behaviour and the rate that counts as
+1. Name what in the trace shows the new behavior and the rate that counts as
    delivered.
 2. Run three to five episodes on the target model. A scripted stand-in tests
-   the plumbing, not the behaviour.
+   the plumbing, not the behavior.
 3. Below the rate, do not seal. Record the version as not delivered; the idea
    stays open.
 
@@ -130,8 +131,8 @@ fallback model, a disabled tool, or a degraded evaluator is a different run.
 1. Run paired baseline and candidate arms on the declared development slice.
 2. Preserve per-item values and input fingerprints in the observations schema,
    plus raw outputs, artifact hashes, timing, calls, tokens, validity, and
-   resource observations. Let `aek` derive aggregate scores and confidence
-   bounds. Alternate arm order when drift or heat may bias it.
+   resource observations. Use `aek record` to write each run file, and let
+   `aek` derive aggregate scores and confidence bounds. Alternate arm order when drift or heat may bias it.
 3. If development passes, rerun the exact unchanged candidate commit on the
    exact same item set. A lucky win whose
    exact repeat fails is rejected.
@@ -153,8 +154,8 @@ internals while optimizing. Do not weaken the evaluator.
 ## Finalize honestly
 
 Run `aek compare`, then `aek finalize`. Promotion requires the predeclared lower
-confidence bound—not only the point estimate—to clear the minimum practical
-effect in development,
+confidence bound—not only the point estimate—to clear the minimum delta in
+development,
 exact-repeat, disjoint-validation, and product-guardrail evidence, and its claim
 lane must match the declared lane.
 
@@ -182,7 +183,7 @@ separate things; each is a claim of its own.
 After every verdict, and for every version that was never sealed:
 
 1. Add the ledger row: prediction, the smallest gain the test could pass,
-   behaviour check, result, outcome, cost, and reopen condition.
+   behavior check, result, outcome, cost, and reopen condition.
 2. Rewrite the one-page `BELIEFS.md` in place.
 3. When a lesson changes how experiments are run, change the kit and say what
    taught it.

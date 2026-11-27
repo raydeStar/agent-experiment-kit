@@ -31,7 +31,7 @@ whole gate and is a quick way to see a change's effect end to end.
 
 ## Pull requests
 
-- One purpose per pull request, with tests for the behaviour it changes.
+- One purpose per pull request, with tests for the behavior it changes.
 - A test that shows bad evidence being rejected is worth more than a test that
   shows good evidence passing.
 - Keep the skill's three copies identical and the version numbers in step; the
@@ -42,7 +42,7 @@ whole gate and is a quick way to see a change's effect end to end.
 ## Versioning
 
 The package follows semantic versioning. Until 1.0, a minor version may change
-behaviour; the changelog says when it does. Schemas carry their own version in
+behavior; the changelog says when it does. Schemas carry their own version in
 the file name and are never edited in a way that would fail existing evidence:
 an incompatible change is a new schema version.
 

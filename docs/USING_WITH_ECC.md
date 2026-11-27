@@ -37,9 +37,10 @@ them:
 - Rejected code removed while its evidence is kept.
 - Metrics derived from hashed per-item rows, enforced in CI.
 
-## Where the two disagree
+## Where the kit is stricter
 
-Follow the kit whenever acceptance is at stake.
+ECC covers far more ground than evaluation, and its guidance is written for
+day-to-day work. Where acceptance is at stake, follow the kit.
 
 | ECC guidance | In this kit |
 |---|---|
@@ -61,7 +62,7 @@ contaminated evidence is a real risk.
 
 ## What goes in the configuration snapshot
 
-Everything ECC installs shapes agent behaviour. Both arms of an experiment must
+Everything ECC installs shapes agent behavior. Both arms of an experiment must
 run with the same set, and the sealed snapshot should name it:
 
 - the ECC version or commit, and the install profile or module list;
@@ -71,9 +72,11 @@ run with the same set, and the sealed snapshot should name it:
 
 A hook that fires in one arm and not the other is a second mechanism.
 
-## Practices taken from ECC
+## Practices adopted from ECC
 
-These came from ECC and are now part of the kit's skill:
+ECC is MIT-licensed work by its authors. The practices below were learned from
+its skills and agents and are restated here in this kit's own words; no ECC
+text or code is included. They are now part of the kit's skill:
 
 - Boundaries on what a candidate must not do are declared with its success
   criterion, and the builder does not edit the acceptance.
@@ -97,7 +100,7 @@ source. The skill and agent names do not collide with ECC's.
 
 The Python package is separate and is what CI uses:
 
-```powershell
+```
 python -m pip install -e ".[test]"
 aek --repository-root . validate --git-provenance
 ```

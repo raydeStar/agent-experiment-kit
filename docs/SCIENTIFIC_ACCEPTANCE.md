@@ -33,7 +33,7 @@ A phase passes only when:
 
 1. its paired sample meets the predeclared minimum size;
 2. both arms pass their row-derived guardrails; and
-3. the lower confidence bound meets or exceeds the minimum practical effect.
+3. the lower confidence bound meets or exceeds the minimum delta.
 
 Acceptance additionally requires an unchanged candidate source SHA across all
 runs, exact reproduction, later disjoint validation, product guardrails, lane

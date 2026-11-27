@@ -25,11 +25,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from agent_experiment_kit import cli
-from agent_experiment_kit.core import load_json, sha256_file, sha256_json, write_json
+from agent_experiment_kit.core import sha256_json, write_json
 
 EXPERIMENT = "exp-quickstart"
 METRIC = "task-solved"
@@ -101,60 +100,40 @@ def observe(
 
 def record_run(
     root: Path,
-    manifest: dict,
     *,
     phase: str,
     arm: str,
     dataset: str,
-    dataset_fingerprint: str,
     source_sha: str,
     solve_rate: float,
-    started_at: datetime,
     generator: random.Random,
 ) -> None:
-    """Write one run's raw observations and its run file, and list it in the manifest."""
-    experiment = root / "experiments" / EXPERIMENT
+    """Save one run's per-item observations, then let `aek record` write its run file."""
     run_id = f"{phase}-{arm}"
-    document = observe(run_id, dataset, solve_rate, generator)
-    raw = f"raw/{run_id}.json"
-    write_json(experiment / raw, document)
-    values = [row["value"] for row in document["observations"]]
-    write_json(
-        experiment / f"runs/{run_id}.json",
-        {
-            "schema_version": "2.0",
-            "id": run_id,
-            "experiment_id": EXPERIMENT,
-            "phase": phase,
-            "arm": arm,
-            "manifest_digest": manifest["preregistration"]["digest"],
-            "configuration_fingerprint": manifest["configuration"]["fingerprint"],
-            "source_sha": source_sha,
-            "dataset_id": dataset,
-            "dataset_fingerprint": dataset_fingerprint,
-            "item_set_fingerprint": sha256_json(identities(dataset)),
-            "runner": {
-                "name": "quickstart",
-                "version": "1.0",
-                "command": "python examples/quickstart/run.py",
-            },
-            "started_at": started_at.isoformat().replace("+00:00", "Z"),
-            "ended_at": (started_at + timedelta(seconds=1))
-            .isoformat()
-            .replace("+00:00", "Z"),
-            "sample_size": len(values),
-            "primary_value": sum(values) / len(values),
-            "guardrails_passed": True,
-            "artifacts": [
-                {
-                    "role": "observations",
-                    "path": raw,
-                    "sha256": sha256_file(experiment / raw),
-                }
-            ],
-        },
+    raw = root / "experiments" / EXPERIMENT / "raw" / f"{run_id}.json"
+    write_json(raw, observe(run_id, dataset, solve_rate, generator))
+    aek(
+        root,
+        "record",
+        "--id",
+        EXPERIMENT,
+        "--phase",
+        phase,
+        "--arm",
+        arm,
+        "--observations",
+        str(raw),
+        "--source-sha",
+        source_sha,
+        "--dataset-id",
+        dataset,
+        "--runner-name",
+        "quickstart",
+        "--runner-version",
+        "1.0",
+        "--runner-command",
+        "python examples/quickstart/run.py",
     )
-    manifest["evidence"]["runs"].append(f"runs/{run_id}.json")
 
 
 def run(root: Path, true_gain: float, seed: int) -> str:
@@ -261,34 +240,22 @@ def run(root: Path, true_gain: float, seed: int) -> str:
     candidate_sha = git(root, "rev-parse", "HEAD")
 
     print("6. Run the gated phases in order, stopping at the first that fails")
-    manifest_path = root / "experiments" / EXPERIMENT / "manifest.json"
-    manifest = load_json(manifest_path)
-    clock = datetime.now(timezone.utc) + timedelta(seconds=5)
-    development_fingerprint = sha256_json(identities("dev"))
     passed_all = True
     for phase in GATED_PHASES:
         dataset = "holdout" if phase == "validation" else "dev"
-        fingerprint = (
-            holdout_fingerprint if phase == "validation" else development_fingerprint
-        )
         for arm, sha, rate in (
             ("baseline", baseline_sha, BASELINE_RATE),
             ("candidate", candidate_sha, candidate_rate),
         ):
             record_run(
                 root,
-                manifest,
                 phase=phase,
                 arm=arm,
                 dataset=dataset,
-                dataset_fingerprint=fingerprint,
                 source_sha=sha,
                 solve_rate=rate,
-                started_at=clock,
                 generator=generator,
             )
-            clock += timedelta(seconds=5)
-        write_json(manifest_path, manifest)
         report = json.loads(aek(root, "compare", "--id", EXPERIMENT))["phases"][phase]
         print(
             f"   {phase:<13} delta {report['delta']:+.3f}, lower bound "
@@ -302,17 +269,13 @@ def run(root: Path, true_gain: float, seed: int) -> str:
     if passed_all:
         record_run(
             root,
-            manifest,
             phase="product-guardrail",
             arm="candidate",
             dataset="product-regression",
-            dataset_fingerprint=sha256_json(identities("product-regression")),
             source_sha=candidate_sha,
             solve_rate=1.0,
-            started_at=clock,
             generator=generator,
         )
-        write_json(manifest_path, manifest)
     else:
         # A rejected candidate leaves no runtime code behind; its evidence stays.
         runtime.write_text('STRATEGY = "baseline"\n', encoding="utf-8")

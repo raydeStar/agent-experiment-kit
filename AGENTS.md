@@ -18,7 +18,8 @@ make it in passing.
 
 ## Conventions
 
-- Run `python -m pytest` before proposing a change. Tests use synthetic
+- Run `python -m pytest`, `python -m ruff check .`, `python -m ruff format
+  --check .` and `python -m mypy` before proposing a change. Tests use synthetic
   evidence only; nothing here runs a model, a benchmark workload or an upload.
 - Schemas are versioned. A change that existing evidence would fail is a new
   schema version, not an edit.
@@ -39,7 +40,8 @@ src/agent_experiment_kit/   the gate, the CLI and the planning arithmetic
 schemas/                    manifest, run and observation contracts
 skills/                     the skill, in the layout shared with ECC
 agents/                     the independent experiment judge
-docs/                       acceptance rule, planning, checkpoint, ECC guide
-templates/                  policy, manifest notes, ledger, beliefs, verdict
+docs/                       lifecycle, acceptance rule, planning, glossary
+examples/quickstart/        one synthetic experiment, start to verdict
+templates/                  policy, configuration, ledger, beliefs, verdict
 tests/                      behavioral tests on synthetic evidence
 ```

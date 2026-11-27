@@ -96,7 +96,7 @@ judge it fairly in the middle.
 | 1. Break the problem down | [Project checkpoint](docs/PROJECT_CHECKPOINT.md): ceiling and failure causes |
 | 2. Learn what "no change" looks like | `aek noise`, then `aek plan` ([planning](docs/PLANNING.md)) |
 | 3. Say what you expect first | `aek init` seals the plan before any result; the ledger records the prediction |
-| 4. Change one thing, keep a comparison | Paired baseline and candidate on identical items; the behaviour check |
+| 4. Change one thing, keep a comparison | Paired baseline and candidate on identical items; the behavior check |
 | 5. Measured and proven twice | A confidence bound, an exact repeat and unseen items ([acceptance](docs/SCIENTIFIC_ACCEPTANCE.md)) |
 | 6. Keep the losses on the books | Evidence is immutable once committed; rejected code is removed and its record kept |
 | 7. Set the exit first | The dated stop-or-switch condition in the project checkpoint |

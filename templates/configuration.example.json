@@ -1,9 +1,9 @@
 {
   "model": {
-    "provider": "exact-provider",
-    "id": "exact-model-id",
-    "revision": "exact-model-revision",
-    "quantization": "exact-quantization-or-not-applicable",
+    "provider": "replace-with-provider",
+    "id": "replace-with-model-id",
+    "revision": "replace-with-model-revision",
+    "quantization": "replace-with-quantization-or-not-applicable",
     "context_tokens": 8192,
     "temperature": 0,
     "max_output_tokens": 512,
@@ -12,10 +12,10 @@
   "prompt_hash": "replace-with-sha256",
   "settings_hash": "replace-with-sha256",
   "tool_manifest_hash": "replace-with-sha256",
-  "hardware_and_runtime": "record relevant accelerator, memory, runtime, and endpoint identity",
+  "hardware_and_runtime": "replace-with-accelerator-memory-runtime-and-endpoint-identity",
   "scorer": {
-    "name": "exact-scorer-name",
-    "version": "exact-scorer-version",
+    "name": "replace-with-scorer-name",
+    "version": "replace-with-scorer-version",
     "source_hash": "replace-with-sha256"
   }
 }

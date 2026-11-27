@@ -31,7 +31,7 @@ def chi2_quantile(probability: float, degrees: int) -> float:
 
 
 def score_spread(scores: list[float]) -> dict[str, Any]:
-    """Summarise repeated runs of one unchanged version, given their totals."""
+    """Summarize repeated runs of one unchanged version, given their totals."""
     if len(scores) < 2:
         raise ContractError("noise needs at least two runs of the same version")
     count = len(scores)

@@ -19,7 +19,7 @@ see how much the score moves.
    observations schema, with the same item IDs and input fingerprints.
 2. Compare them:
 
-   ```powershell
+   ```
    aek noise --observations instrument/run-1.json instrument/run-2.json instrument/run-3.json
    ```
 
@@ -27,7 +27,8 @@ see how much the score moves.
    identical runs, and the standard deviation of the per-item paired
    difference. That last number is what `aek plan` needs.
 3. Keep the files and the `--json` report together, for example under
-   `experiments/instrument/<date>/`. They are diagnostic records. They are not
+   `instrument/<date>/`. The observations format needs an `experiment_id`;
+   use one such as `exp-instrument-20270105`. They are diagnostic records. They are not
    acceptance evidence and the gate does not read them.
 
 Measure again whenever the model, runtime, evaluator, limits or item set
@@ -44,7 +45,7 @@ from an earlier experiment, or with `--flip-rate`.
 Some targets return one number per run and no per-item detail, for example a
 hosted scorer. Give the totals of repeated runs of one version:
 
-```powershell
+```
 aek noise --scores 10 10 8 9 9 8 9 8 10 --gain 1
 ```
 
@@ -62,7 +63,7 @@ If the target allows one run a day, that last line is a schedule.
 Give the rule you intend to seal, the sample size, the measured spread, and the
 gain you predict:
 
-```powershell
+```
 aek plan --minimum-delta 0.02 --items 58 --flip-rate 0.14 --expected-gain 0.05
 ```
 
@@ -95,15 +96,15 @@ confidence level and sample size back from the manifest.
 without that measurement, `--flip-rate` is the share of items on which two runs
 disagree.
 
-## 3. Check the behaviour before the outcome
+## 3. Check the behavior before the outcome
 
 A candidate that changes what the agent is asked to do must first show that the
 agent does it. Before any outcome run:
 
-1. Name what in the trace shows the new behaviour, and the rate that counts as
+1. Name what in the trace shows the new behavior, and the rate that counts as
    delivered, for example four episodes of five.
 2. Run three to five episodes on the target model. A scripted stand-in tests
-   the plumbing, not the behaviour.
+   the plumbing, not the behavior.
 3. Below the rate, do not seal. Record the version in the ledger as not
    delivered. The idea is still open; this delivery of it is not.
 

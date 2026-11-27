@@ -60,13 +60,13 @@ columns are filled before the test and never edited afterwards.
 |---|---|
 | `predicted_gain`, `probability` | The gain expected and the chance it is real |
 | `smallest_passable_gain` | From `aek plan`, at the planned sample size |
-| `behaviour_check` | Observed rate, or `skipped: config-only` |
+| `behavior_check` | Observed rate, or `skipped: config-only` |
 | `result` | Measured paired delta and its lower bound |
 | `outcome` | The sealed verdict, or `not delivered` / `not sealed` / `shelved` |
 | `reopen_if` | The evidence that would justify another version |
 
 Separate the idea from the version. An idea is dropped only after a version
-that demonstrably changed behaviour showed no effect in a test that could have
+that demonstrably changed behavior showed no effect in a test that could have
 passed the predicted gain.
 
 When a lesson changes how experiments are run, change this kit and say what

@@ -1,7 +1,7 @@
 # Case study: two months on a noisy instrument
 
 This is the evidence behind the planning steps, the project checkpoint and the
-behaviour check. It comes from a two-month project in late 2026 that tuned an
+behavior check. It comes from a two-month project in late 2026 that tuned an
 agent harness around one fixed model, scored as tasks solved out of 58 by a
 hosted scorer that allowed about one run a day.
 
@@ -22,6 +22,11 @@ a gain on the scorer that could be told from noise.
 | Failed runs that had edited source | 75 of 100 |
 | Tasks never solved in 25 tries each | 30 of 54 |
 
+The denominators differ because the measurements came from different places.
+The hosted scorer used 58 tasks. The local bench had 54, of which a 23-task
+panel was used for quick development runs. The best apparent win was measured
+on the 54 tasks twice, which is 108 paired items.
+
 ## What this kit says about them
 
 - **The apparent win fails the bound.** Ten wins and five losses on 108 paired
@@ -35,7 +40,7 @@ a gain on the scorer that could be told from noise.
 - **Most failures were wrong fixes, not failed searches.** That placed the
   limit in the model-capacity lane, where harness changes had little to offer.
 - **Several outcome tests measured an instruction the model was not
-  following.** A five-episode behaviour check would have shown it first, for a
+  following.** A five-episode behavior check would have shown it first, for a
   small fraction of the cost.
 
 ## What changed in the kit
@@ -44,7 +49,7 @@ a gain on the scorer that could be told from noise.
   with `aek plan` that the test can pass before sealing it.
 - [Project checkpoint](PROJECT_CHECKPOINT.md): ceiling, failure causes, hit
   rate and a dated stop condition, asked at fixed intervals.
-- A behaviour check before any outcome test.
+- A behavior check before any outcome test.
 - A ledger of predictions against results, so the next project starts from a
   measured hit rate.
 
