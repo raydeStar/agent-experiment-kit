@@ -1,22 +1,30 @@
 # Repository integration
 
-Copy `templates/repository-policy.json` to `experiments/policy.json`. Replace
-the example `protected_runtime_paths` with the source and configuration globs
-whose behavior may not merge without measured acceptance. The v2 gate's non-negotiable
-contract remains preregistration, frozen configuration, exact reproduction,
-disjoint holdout use, lane-scoped claims, evidence retention, and rejected-code
-cleanup.
+This page sets the gate up as a required check in your own repository. The
+steps an experiment goes through are in the
+[experiment lifecycle](EXPERIMENT_LIFECYCLE.md).
 
-Create a caller workflow. The caller checks out itself; GitHub downloads the
-private composite action at the pinned commit without requiring a repository
-PAT:
+## 1. Say which paths are protected
+
+Copy [`templates/repository-policy.json`](../templates/repository-policy.json)
+to `experiments/policy.json`. Replace the example `protected_runtime_paths`
+with the source and configuration globs whose behavior may not merge without
+an accepted experiment.
+
+Without a policy file nothing is protected: the gate still validates every
+experiment in the repository, but it does not block other changes.
+
+## 2. Add the workflow
 
 ```yaml
 name: Experiment evidence
 on: [pull_request]
 
+permissions:
+  contents: read
+
 jobs:
-  evidence:
+  evidence-gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -27,29 +35,64 @@ jobs:
           changed-base: ${{ github.event.pull_request.base.sha }}
 ```
 
-Before a private caller can resolve this workflow, open this repository's
-**Settings > Actions > General > Access** and allow access from private
-repositories owned by the same account. Pin the full kit commit SHA; do not call
-`main` from a required gate.
+- `fetch-depth: 0` is required. The provenance check reads commit history.
+- Pin the kit to the full commit SHA of a release. Do not call `main` from a
+  required check.
+- The action installs the gate with the dependency versions listed in the
+  kit's `requirements-gate.txt`, so a run today and a run next year resolve the
+  same packages.
 
-Make the caller's `evidence-gate` job a required pull-request check. The workflow
-passes the pull request's base SHA to the validator, so an older acceptance for
-the same path cannot authorize a new change.
+Make the `evidence-gate` job a required status check on your default branch.
+The workflow passes the pull request's base SHA to the validator, so an older
+acceptance for the same path cannot authorize a new change.
 
-The provenance gate expects two commits:
+Two consequences are worth knowing before you rely on it:
 
-1. Add and commit the sealed `experiments/<id>/manifest.json`.
-2. Run the experiment, then add run JSON and update only the manifest's mutable
-   `evidence`, `status`, and `verdict` fields.
+- **The pull request is judged by the target branch's policy.** A change to
+  `experiments/policy.json` takes effect once it has merged, so a pull request
+  cannot remove its own protection. A repository adding its first policy file
+  is judged by the new one.
+- **An acceptance holds only while its sealed baseline is the merge base.** If
+  the target branch moves after the experiment was sealed, the experiment no
+  longer authorizes the change: rebase and measure again, or merge promptly.
+  This is deliberate. A candidate is accepted against the code it was measured
+  on, not against whatever the branch has since become.
+
+If you keep the kit in a private fork, allow your other private repositories
+to use its action under the fork's **Settings > Actions > General > Access**.
+
+## 3. Keep evidence byte-exact
+
+Evidence is hashed byte for byte. `aek init` writes
+`experiments/.gitattributes` containing `* -text`, which stops git converting
+line endings in that folder. Commit it. Without it, an experiment that passes
+on Linux can fail its hash check in a Windows clone.
+
+## 4. Commit in the order the gate expects
+
+1. The sealed `experiments/<id>/manifest.json`, by itself.
+2. The candidate code.
+3. The run files and artifacts, after the code they measure. From here on,
+   only the manifest's `evidence`, `status` and `verdict` fields change.
+4. The verdict.
 
 Committing a new manifest alongside already-produced evidence is rejected as
 post-hoc registration.
 
-Run and artifact files are immutable after their first commit. Corrections are
-new runs, never edits to inconvenient evidence.
+Run files and artifacts are immutable after their first commit. A correction
+is a new run, never an edit to inconvenient evidence.
 
-Successive accepted experiments may change the same protected path. During a
-repository-wide validation, the gate enforces only the newest accepted candidate
-on each path. Earlier manifests still retain immutable declarations, runs, and
-artifacts; validating an earlier experiment by ID continues to report that its
+## Successive experiments on the same path
+
+Accepted experiments may follow one another on the same protected path. In a
+repository-wide validation the gate enforces only the newest accepted
+candidate on each path. Earlier manifests keep their declarations, runs and
+artifacts; validating an earlier experiment by id still reports that its
 measured candidate is no longer the current runtime.
+
+## What the contract always requires
+
+Preregistration, a frozen configuration, exact reproduction, a disjoint holdout
+used once, lane-scoped claims, retained evidence, and removal of rejected code.
+A policy file can narrow which lanes are allowed and which paths are
+protected. It cannot switch these off.

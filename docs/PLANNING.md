@@ -19,7 +19,7 @@ see how much the score moves.
    observations schema, with the same item IDs and input fingerprints.
 2. Compare them:
 
-   ```powershell
+   ```
    aek noise --observations instrument/run-1.json instrument/run-2.json instrument/run-3.json
    ```
 
@@ -27,7 +27,8 @@ see how much the score moves.
    identical runs, and the standard deviation of the per-item paired
    difference. That last number is what `aek plan` needs.
 3. Keep the files and the `--json` report together, for example under
-   `experiments/instrument/<date>/`. They are diagnostic records. They are not
+   `instrument/<date>/`. The observations format needs an `experiment_id`;
+   use one such as `exp-instrument-20270105`. They are diagnostic records. They are not
    acceptance evidence and the gate does not read them.
 
 Measure again whenever the model, runtime, evaluator, limits or item set
@@ -44,7 +45,7 @@ from an earlier experiment, or with `--flip-rate`.
 Some targets return one number per run and no per-item detail, for example a
 hosted scorer. Give the totals of repeated runs of one version:
 
-```powershell
+```
 aek noise --scores 10 10 8 9 9 8 9 8 10 --gain 1
 ```
 
@@ -52,7 +53,7 @@ aek noise --scores 10 10 8 9 9 8 9 8 10 --gain 1
 9 runs of one version: mean 9.00, lowest 8, highest 10.
 Run-to-run spread (sd): 0.87. With this few runs the true spread is plausibly 0.62 to 1.48.
 Two runs of the same version differ by less than 0.8 half the time, and by less than 2.4 nineteen times in twenty.
-Where only totals are visible, catching a true gain of 1 takes 10 run(s) of each version (80 times in 100, false alarms 5 in 100).
+Where only totals are visible, catching a true gain of 1 takes 10 run(s) of each version (80 times in 100, false alarms 5 in 100), or 28 if the true spread is at the top of its range.
 ```
 
 If the target allows one run a day, that last line is a schedule.
@@ -62,17 +63,18 @@ If the target allows one run a day, that last line is a schedule.
 Give the rule you intend to seal, the sample size, the measured spread, and the
 gain you predict:
 
-```powershell
-aek plan --minimum-delta 0.02 --items 58 --flip-rate 0.14 --expected-gain 0.05
+```
+aek plan --minimum-delta 0.02 --items 58 --difference-sd 0.37 --expected-gain 0.05
 ```
 
 ```
-Rule: lower 95% bound of the paired difference >= 0.02, on 58 items (difference sd 0.371).
+Rule: lower 95% bound of the paired difference >= 0.02, on 58 items (difference sd 0.370).
 One phase passes 80 times in 100 only if the true gain is at least 0.141.
 All 3 gated phases pass 80 times in 100 only if the true gain is at least 0.171.
 With no true gain, one phase passes 1.99% of the time.
-Expected gain 0.05: one phase passes 15.2% of the time, all 3 about 0.3%.
-To pass 80 times in 100 at that gain, plan 945 items for one phase, or 1477 for all 3.
+Expected gain 0.05: one phase passes 15.2% of the time, all 3 about 0.4%.
+To pass 80 times in 100 at that gain, plan 941 items for one phase, or 1470 for all 3.
+These figures are the best case. The spread between identical runs is a floor: a candidate that helps some items and hurts others spreads wider.
 ```
 
 Read it as a decision:
@@ -93,17 +95,19 @@ confidence level and sample size back from the manifest.
 
 `--difference-sd` comes from `aek noise --observations`. For a pass/fail metric
 without that measurement, `--flip-rate` is the share of items on which two runs
-disagree.
+of the same version disagree. The planner adds the items a real gain would
+change, so a perfectly steady instrument (`--flip-rate 0`) can still be planned
+for once you give an expected gain.
 
-## 3. Check the behaviour before the outcome
+## 3. Check the behavior before the outcome
 
 A candidate that changes what the agent is asked to do must first show that the
 agent does it. Before any outcome run:
 
-1. Name what in the trace shows the new behaviour, and the rate that counts as
+1. Name what in the trace shows the new behavior, and the rate that counts as
    delivered, for example four episodes of five.
 2. Run three to five episodes on the target model. A scripted stand-in tests
-   the plumbing, not the behaviour.
+   the plumbing, not the behavior.
 3. Below the rate, do not seal. Record the version in the ledger as not
    delivered. The idea is still open; this delivery of it is not.
 
@@ -118,6 +122,7 @@ so in its plan.
 - The three gated phases are treated as independent. Development and
   exact-repeat share items, so the true chance of passing all three is somewhat
   higher than reported.
-- The spread between identical runs stands in for the spread under a real
-  gain. For pass/fail metrics the two are close unless the gain is very large.
+- The spread between identical runs is a floor for the spread under a real
+  gain. A candidate that fixes some items and breaks others spreads wider, and
+  needs more items than the plan says. Treat the plan as the best case.
 - A plan is a forecast. The sealed rule and the committed evidence decide.

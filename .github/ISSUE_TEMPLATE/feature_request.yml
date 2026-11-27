@@ -1,0 +1,25 @@
+name: Feature request or contract change
+description: A new capability, or a change to how evidence is judged
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you could not do, or what went wrong, in a real experiment.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+  - type: dropdown
+    id: contract
+    attributes:
+      label: Does it change the acceptance contract or a schema?
+      options:
+        - "No"
+        - "Yes"
+        - Not sure
+    validations:
+      required: true

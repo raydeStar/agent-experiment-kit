@@ -14,6 +14,7 @@ from .core import (
     LANES,
     ContractError,
     added_in_commit,
+    is_commit_sha,
     load_json,
     manifest_digest,
     parse_time,
@@ -26,10 +27,15 @@ DEFAULT_POLICY: dict[str, Any] = {
     "allowed_claim_lanes": sorted(LANES),
     "protected_runtime_paths": [],
 }
+ACCEPTED = {"benchmark-qualified", "contract-verified"}
+POLICY_PATH = "experiments/policy.json"
 
 
 def schema_path(name: str) -> Path:
+    # The schemas ship inside the package, so every kind of install finds them.
+    # The older locations are kept as fallbacks for existing checkouts.
     candidates = [
+        Path(__file__).resolve().parent / "schemas" / name,
         Path(__file__).resolve().parents[2] / "schemas" / name,
         Path(sys.prefix) / "share" / "agent-experiment-kit" / "schemas" / name,
     ]
@@ -51,10 +57,35 @@ def validate_schema(instance: dict[str, Any], name: str) -> list[str]:
 
 
 def load_policy(repository_root: Path) -> dict[str, Any]:
-    path = repository_root / "experiments" / "policy.json"
+    path = repository_root / POLICY_PATH
     if not path.exists():
         return dict(DEFAULT_POLICY)
-    policy = load_json(path)
+    return _checked_policy(load_json(path))
+
+
+def load_policy_at(repository_root: Path, ref: str) -> dict[str, Any] | None:
+    """The policy as it stood at `ref`, or None if that commit has no policy file.
+
+    A pull request is judged by the policy of the branch it targets. Reading the
+    policy from the pull request's own tree would let the same change that edits
+    protected code also remove the protection.
+    """
+    if ref.startswith("-"):
+        raise ContractError(f"invalid git ref: {ref}")
+    try:
+        text = run_git(repository_root, "show", f"{ref}:{POLICY_PATH}")
+    except ContractError:
+        return None
+    try:
+        policy = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ContractError(f"cannot read policy at {ref}: {exc}") from exc
+    if not isinstance(policy, dict):
+        raise ContractError(f"expected a JSON object in the policy at {ref}")
+    return _checked_policy(policy)
+
+
+def _checked_policy(policy: dict[str, Any]) -> dict[str, Any]:
     unknown = set(policy) - (
         {"schema_version", "experiments_root"} | set(DEFAULT_POLICY)
     )
@@ -145,13 +176,21 @@ def _observation_map(
     identities: list[dict[str, str]] = []
     guardrails: list[bool] = []
     values: list[float] = []
+    seen_inputs: set[str] = set()
     for item in document["observations"]:
         item_id = item["item_id"]
-        value = float(item["value"])
+        try:
+            value = float(item["value"])
+        except (OverflowError, ValueError, TypeError):
+            value = math.inf
         if item_id in observations:
             errors.append(f"{run['id']}: duplicate observation item id: {item_id}")
         if not math.isfinite(value):
             errors.append(f"{run['id']}: non-finite observation value: {item_id}")
+        if item["input_fingerprint"] in seen_inputs:
+            # The same input under two ids would count one observation twice.
+            errors.append(f"{run['id']}: duplicate input fingerprint: {item_id}")
+        seen_inputs.add(item["input_fingerprint"])
         observations[item_id] = (item["input_fingerprint"], value)
         identities.append(
             {"item_id": item_id, "input_fingerprint": item["input_fingerprint"]}
@@ -166,9 +205,15 @@ def _observation_map(
         )
     if run["sample_size"] != len(values):
         errors.append(f"{run['id']}: sample size does not match raw observations")
-    computed_value = math.fsum(values) / len(values)
-    if not math.isfinite(float(run["primary_value"])) or not math.isclose(
-        float(run["primary_value"]), computed_value, rel_tol=0.0, abs_tol=1e-12
+    try:
+        computed_value = math.fsum(values) / len(values)
+        reported_value = float(run["primary_value"])
+    except (OverflowError, ValueError):
+        return {}, errors + [f"{run['id']}: observation values are out of range"]
+    # Relative tolerance as well as absolute, so a plain mean of large values is
+    # not rejected for the last bit of floating-point rounding.
+    if not math.isfinite(reported_value) or not math.isclose(
+        reported_value, computed_value, rel_tol=1e-9, abs_tol=1e-12
     ):
         errors.append(
             f"{run['id']}: primary value was not derived from raw observations"
@@ -233,8 +278,13 @@ def _paired_statistics(
 
     analysis = manifest["evaluation"]["primary_metric"]["analysis"]
     if len(differences) < int(analysis["minimum_sample_size"]):
-        errors.append(
-            f"{phase}: sample size {len(differences)} is below predeclared minimum {analysis['minimum_sample_size']}"
+        # Too few items cannot pass. That is a reason for a verdict of rejected,
+        # inconclusive or blocked, not a defect in the evidence, so it is
+        # reported on the phase and raised as an error only against an
+        # acceptance claim.
+        result["note"] = (
+            f"sample size {len(differences)} is below predeclared minimum "
+            f"{analysis['minimum_sample_size']}"
         )
         return result, errors
     generator = random.Random(int(analysis["seed"]))
@@ -281,6 +331,7 @@ def validate_manifest(
     git_provenance: bool = False,
     policy: dict[str, Any] | None = None,
     accepted_runtime_head_paths: set[str] | None = None,
+    superseding_candidates: dict[str, list[str]] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     manifest = load_json(manifest_path)
@@ -302,6 +353,12 @@ def validate_manifest(
         errors.append("configuration fingerprint does not match its frozen snapshot")
     if manifest["lane"] not in active_policy["allowed_claim_lanes"]:
         errors.append(f"unsupported lane under repository policy: {manifest['lane']}")
+    if (
+        manifest["claim_scope"] == "benchmark-uplift"
+        and float(manifest["evaluation"]["primary_metric"]["minimum_delta"]) <= 0
+    ):
+        # At zero or below, an identical or worse candidate could "improve".
+        errors.append("benchmark-uplift requires a positive minimum delta")
 
     verdict = manifest.get("verdict")
     if verdict is None and manifest["status"] not in {"planned", "running"}:
@@ -321,11 +378,25 @@ def validate_manifest(
     if run_schema_errors:
         return errors + run_schema_errors
     runs = [run for _, run in run_entries]
-    sealed_at = parse_time(manifest["preregistration"]["sealed_at"])
+    try:
+        sealed_at = parse_time(manifest["preregistration"]["sealed_at"])
+    except ContractError as exc:
+        return errors + [f"preregistration seal: {exc}"]
     seen_ids: set[str] = set()
     seen_phase_arms: set[tuple[str, str]] = set()
     observations: dict[str, dict[str, tuple[str, float]]] = {}
     experiment_dir = manifest_path.parent.resolve()
+    times_valid = True
+
+    # Every attempt is evidence. A run file left out of the manifest is an
+    # attempt the verdict never had to answer for.
+    listed = {run_path.resolve() for run_path, _ in run_entries}
+    for stray in sorted((experiment_dir / "runs").glob("*.json")):
+        if stray.resolve() not in listed:
+            errors.append(
+                f"unlisted run file: runs/{stray.name}. Every attempt must be "
+                "listed; a run that should not count needs a new revision"
+            )
 
     for run_path, run in run_entries:
         if run["id"] in seen_ids:
@@ -358,6 +429,7 @@ def validate_manifest(
             if ended_at < started_at:
                 errors.append(f"{run_path.name}: run ended before it started")
         except ContractError as exc:
+            times_valid = False
             errors.append(f"{run_path.name}: {exc}")
         observation_map, artifact_errors = _observation_map(
             manifest, experiment_dir, run
@@ -379,7 +451,7 @@ def validate_manifest(
     phase_windows: dict[str, tuple[Any, Any]] = {}
     for phase in ("development", "exact-repeat", "validation"):
         phase_runs = [run for run in runs if run.get("phase") == phase]
-        if phase_runs:
+        if phase_runs and times_valid:
             phase_windows[phase] = (
                 min(parse_time(run["started_at"]) for run in phase_runs),
                 max(parse_time(run["ended_at"]) for run in phase_runs),
@@ -403,6 +475,8 @@ def validate_manifest(
         for arm_index, arm in enumerate(("baseline", "candidate")):
             development = development_pair[arm_index]
             repeat = repeat_pair[arm_index]
+            if development is None or repeat is None:
+                continue
             if (
                 development["dataset_id"] != repeat["dataset_id"]
                 or development["dataset_fingerprint"] != repeat["dataset_fingerprint"]
@@ -446,6 +520,17 @@ def validate_manifest(
         )
 
     if verdict:
+        try:
+            decided_at = parse_time(verdict["decided_at"])
+        except ContractError as exc:
+            errors.append(f"verdict: {exc}")
+        else:
+            if decided_at <= sealed_at:
+                errors.append("verdict predates the manifest seal")
+            if times_valid and any(
+                decided_at < parse_time(run["ended_at"]) for run in runs
+            ):
+                errors.append("verdict predates the evidence it judges")
         decision = verdict["decision"]
         if decision in {"benchmark-qualified", "contract-verified"}:
             expected_scope = (
@@ -467,9 +552,17 @@ def validate_manifest(
                 )
             for phase in ("development", "exact-repeat", "validation"):
                 if not reports[phase]["passed"]:
-                    errors.append(f"unsupported acceptance claim: {phase} did not pass")
+                    note = reports[phase].get("note")
+                    errors.append(
+                        f"unsupported acceptance claim: {phase} did not pass"
+                        + (f" ({note})" if note else "")
+                    )
+            # The guardrail is about the candidate; a baseline run cannot stand in.
             product_runs = [
-                run for run in runs if run.get("phase") == "product-guardrail"
+                run
+                for run in runs
+                if run.get("phase") == "product-guardrail"
+                and run.get("arm") == "candidate"
             ]
             if not product_runs or not all(
                 run["guardrails_passed"] for run in product_runs
@@ -480,6 +573,11 @@ def validate_manifest(
 
     if git_provenance:
         try:
+            if run_git(root, "rev-parse", "--is-shallow-repository") == "true":
+                raise ContractError(
+                    "git provenance needs full history, and this clone is shallow; "
+                    "fetch with depth 0"
+                )
             manifest_commit = added_in_commit(root, manifest_path)
             manifest_relative = (
                 manifest_path.resolve().relative_to(root.resolve()).as_posix()
@@ -593,6 +691,13 @@ def validate_manifest(
 
             if verdict and verdict["decision"] == "rejected":
                 for relative in manifest["candidate"]["runtime_paths"]:
+                    normalized = relative.replace("\\", "/")
+                    if superseding_candidates is not None and _accepted_since(
+                        root, baseline_sha, superseding_candidates.get(normalized, [])
+                    ):
+                        # A later accepted experiment now answers for this path,
+                        # and its own check holds the path to what it measured.
+                        continue
                     try:
                         run_git(
                             root,
@@ -612,6 +717,50 @@ def validate_manifest(
     return errors
 
 
+def _accepted_since(repository_root: Path, baseline_sha: str, shas: list[str]) -> bool:
+    """True if any accepted candidate in `shas` was built on top of `baseline_sha`."""
+    for sha in shas:
+        if sha == baseline_sha:
+            continue
+        try:
+            run_git(repository_root, "merge-base", "--is-ancestor", baseline_sha, sha)
+        except ContractError:
+            continue
+        return True
+    return False
+
+
+def _accepted_candidate(
+    manifest_path: Path, manifest: dict[str, Any]
+) -> tuple[str, list[str]] | None:
+    """The measured candidate commit and declared paths of an accepted experiment.
+
+    Returns None unless the manifest and its run files are schema-valid. Their
+    contents reach git as arguments, so nothing unchecked may pass this point.
+    """
+    if validate_schema(manifest, "experiment-manifest-v2.schema.json"):
+        return None
+    if (manifest.get("verdict") or {}).get("decision") not in ACCEPTED:
+        return None
+    try:
+        runs = [run for _, run in load_runs(manifest_path, manifest)]
+    except ContractError:
+        return None
+    if any(validate_schema(run, "run-result-v2.schema.json") for run in runs):
+        return None
+    candidate_shas = {run["source_sha"] for run in runs if run["arm"] == "candidate"}
+    if len(candidate_shas) != 1:
+        return None
+    candidate_sha = next(iter(candidate_shas))
+    if not is_commit_sha(candidate_sha):
+        return None
+    paths = [
+        relative.replace("\\", "/")
+        for relative in manifest["candidate"]["runtime_paths"]
+    ]
+    return candidate_sha, paths
+
+
 def accepted_runtime_frontier(
     repository_root: Path,
     manifests: list[tuple[Path, dict[str, Any]]],
@@ -627,21 +776,11 @@ def accepted_runtime_frontier(
 
     candidates: dict[str, list[tuple[Path, str]]] = {}
     for manifest_path, manifest in manifests:
-        verdict = manifest.get("verdict") or {}
-        if verdict.get("decision") not in {
-            "benchmark-qualified",
-            "contract-verified",
-        }:
+        accepted = _accepted_candidate(manifest_path, manifest)
+        if accepted is None:
             continue
-        runs = [run for _, run in load_runs(manifest_path, manifest)]
-        candidate_shas = {
-            run["source_sha"] for run in runs if run.get("arm") == "candidate"
-        }
-        if len(candidate_shas) != 1:
-            continue
-        candidate_sha = next(iter(candidate_shas))
-        for relative in manifest["candidate"]["runtime_paths"]:
-            normalized = relative.replace("\\", "/")
+        candidate_sha, paths = accepted
+        for normalized in paths:
             candidates.setdefault(normalized, []).append(
                 (manifest_path.resolve(), candidate_sha)
             )
@@ -652,6 +791,10 @@ def accepted_runtime_frontier(
             superseded = False
             for other_path, other_sha in declarations:
                 if other_path == manifest_path and other_sha == candidate_sha:
+                    continue
+                if other_sha == candidate_sha:
+                    # Two experiments measured at the same commit do not
+                    # supersede each other; both stay responsible.
                     continue
                 try:
                     run_git(
@@ -679,13 +822,21 @@ def validate_changed_runtime(
     patterns = policy.get("protected_runtime_paths", [])
     if not patterns:
         return []
-    changed = {
-        line.strip()
-        for line in run_git(
-            repository_root, "diff", "--name-only", f"{base_ref}...HEAD"
-        ).splitlines()
-        if line.strip()
-    }
+    if base_ref.startswith("-"):
+        raise ContractError(f"invalid git ref: {base_ref}")
+    # -z and quotepath=false keep non-ASCII names literal, and --no-renames
+    # reports a moved file under its old name as well as its new one.
+    listing = run_git(
+        repository_root,
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        f"{base_ref}...HEAD",
+    )
+    changed = {name for name in listing.split("\0") if name}
     protected = {
         path
         for path in changed
@@ -696,21 +847,12 @@ def validate_changed_runtime(
     accepted_paths: set[str] = set()
     merge_base = run_git(repository_root, "merge-base", base_ref, "HEAD")
     for manifest_path, manifest in manifests:
-        verdict = manifest.get("verdict")
-        if not verdict or verdict.get("decision") not in {
-            "benchmark-qualified",
-            "contract-verified",
-        }:
+        accepted = _accepted_candidate(manifest_path, manifest)
+        if accepted is None:
             continue
         if manifest["repository"]["baseline_sha"] != merge_base:
             continue
-        runs = [run for _, run in load_runs(manifest_path, manifest)]
-        candidate_shas = {
-            run["source_sha"] for run in runs if run.get("arm") == "candidate"
-        }
-        if len(candidate_shas) != 1:
-            continue
-        candidate_sha = next(iter(candidate_shas))
+        candidate_sha, _ = accepted
         for relative in manifest["candidate"]["runtime_paths"]:
             normalized = relative.replace("\\", "/")
             try:
@@ -726,7 +868,33 @@ def validate_changed_runtime(
             except ContractError:
                 continue
             accepted_paths.add(normalized)
+
+    def authorized(path: str) -> bool:
+        # A declared directory answers for the files beneath it.
+        return any(
+            path == declared or path.startswith(declared.rstrip("/") + "/")
+            for declared in accepted_paths
+        )
+
     return [
         "protected runtime change lacks an accepted experiment: " + path
-        for path in sorted(protected - accepted_paths)
+        for path in sorted(protected)
+        if not authorized(path)
     ]
+
+
+def frontier_candidates(
+    repository_root: Path,
+    manifests: list[tuple[Path, dict[str, Any]]],
+) -> dict[str, list[str]]:
+    """Each runtime path's accepted candidate commits that are currently in force."""
+    frontier = accepted_runtime_frontier(repository_root, manifests)
+    by_path: dict[str, list[str]] = {}
+    for manifest_path, manifest in manifests:
+        paths = frontier.get(manifest_path.resolve())
+        accepted = _accepted_candidate(manifest_path, manifest)
+        if not paths or accepted is None:
+            continue
+        for path in paths:
+            by_path.setdefault(path, []).append(accepted[0])
+    return by_path

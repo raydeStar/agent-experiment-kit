@@ -524,9 +524,7 @@ def test_repository_provenance_allows_sequential_accepted_experiments(
     first_cases = complete_runs(first)
     for case in first_cases:
         case["result"]["source_sha"] = (
-            first_baseline
-            if case["result"]["arm"] == "baseline"
-            else first_candidate
+            first_baseline if case["result"]["arm"] == "baseline" else first_candidate
         )
     promote(first)
     first_path = write_case(tmp_path, first, first_cases)
@@ -550,9 +548,7 @@ def test_repository_provenance_allows_sequential_accepted_experiments(
     second_cases = complete_runs(second)
     for case in second_cases:
         case["result"]["source_sha"] = (
-            second_baseline
-            if case["result"]["arm"] == "baseline"
-            else second_candidate
+            second_baseline if case["result"]["arm"] == "baseline" else second_candidate
         )
     promote(second)
     second_path = write_case(tmp_path, second, second_cases)
@@ -562,9 +558,10 @@ def test_repository_provenance_allows_sequential_accepted_experiments(
     assert "candidate runtime changed after measured source SHA" in messages(
         first_path, tmp_path, git_provenance=True
     )
-    assert validate_manifest(
-        second_path, repository_root=tmp_path, git_provenance=True
-    ) == []
+    assert (
+        validate_manifest(second_path, repository_root=tmp_path, git_provenance=True)
+        == []
+    )
     assert (
         main(
             [

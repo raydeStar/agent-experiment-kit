@@ -1,19 +1,57 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-experiment-kit"
-version = "0.3.0"
-description = "Evidence-first experiment contracts and CI gates for agent systems"
+version = "0.4.0"
+description = "Evidence-first experiment contracts, test planning and CI gates for agent systems"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "raydeStar" }]
+keywords = [
+  "agents",
+  "evaluation",
+  "experiments",
+  "benchmarks",
+  "preregistration",
+  "bootstrap",
+  "ci",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Software Development :: Testing",
+  "Typing :: Typed",
+]
 dependencies = ["jsonschema>=4.21,<5"]
+
+[project.urls]
+Homepage = "https://github.com/raydeStar/agent-experiment-kit"
+Repository = "https://github.com/raydeStar/agent-experiment-kit"
+Issues = "https://github.com/raydeStar/agent-experiment-kit/issues"
+Changelog = "https://github.com/raydeStar/agent-experiment-kit/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = ["pytest>=8,<9"]
+dev = [
+  "pytest>=8,<9",
+  "pytest-cov>=5,<8",
+  "ruff>=0.6",
+  "mypy>=1.10",
+  "types-jsonschema>=4.21",
+  "build>=1.2",
+]
 
 [project.scripts]
 aek = "agent_experiment_kit.cli:main"
@@ -24,13 +62,29 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.data-files]
-"share/agent-experiment-kit/schemas" = [
-  "schemas/experiment-manifest-v2.schema.json",
-  "schemas/run-result-v2.schema.json",
-  "schemas/observations-v1.schema.json"
-]
+[tool.setuptools.package-data]
+agent_experiment_kit = ["py.typed", "schemas/*.json"]
 
 [tool.pytest.ini_options]
 addopts = "-q"
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_return_any = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+
+[tool.coverage.run]
+source = ["agent_experiment_kit"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

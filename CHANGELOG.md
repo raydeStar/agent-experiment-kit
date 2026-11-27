@@ -1,6 +1,97 @@
 # Changelog
 
-## 0.3.0
+## 0.4.0 (unreleased)
+
+Preparation for public release.
+
+Added
+
+- `aek record`: writes a run file from an observations artifact and lists it in
+  the manifest, computing the sample size, mean, guardrail state, artifact hash
+  and item-set fingerprint.
+- `aek --version`, and help text with defaults for every `init` option.
+- `examples/quickstart`: one synthetic experiment from noise measurement to a
+  verdict, accepted or rejected, in a few seconds.
+- Docs: experiment lifecycle, glossary, principles. README rewritten.
+- `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue and pull-request
+  templates, Dependabot configuration, code owners.
+- CI: Python 3.10 to 3.13 on Linux and Windows, lint, format check, type check,
+  coverage floor, and a job that builds the wheel and runs the quickstart from
+  it.
+- Tests that corrupt valid evidence one way at a time and check the gate names
+  each defect.
+- `py.typed`; the package passes `mypy` with untyped definitions disallowed.
+
+Changed
+
+- `aek init` refuses a configuration that still contains `replace-with-...`
+  template placeholders, refuses a manifest that `validate` would reject, and
+  in a git repository checks that the baseline commit exists.
+- `aek init` writes `experiments/.gitattributes` (`* -text`) so git never
+  converts line endings in evidence. Without it a Windows clone could fail the
+  artifact hash check.
+- The composite action installs the gate with pinned dependency versions
+  (`requirements-gate.txt`), pins `actions/setup-python` to a commit, and no
+  longer enables a pip cache that fails in repositories without Python
+  dependency files.
+- One name for the threshold, "minimum delta", across the docs and the skill.
+
+Security
+
+- Fixed a git argument injection. Run files were read without schema checks and
+  their `source_sha` was passed to git, so a pull request could make
+  `aek validate --changed-base` write to an arbitrary file. Run files are now
+  schema-checked before any git call, and only a full commit SHA may be passed
+  as a revision.
+
+Gate changes: evidence that used to pass and now fails
+
+- A run file under `runs/` that the manifest does not list.
+- Two accepted experiments measured at the same commit no longer cancel each
+  other's path enforcement.
+- A file deleted and re-added through a merge is still held to its first
+  commit (`git log --full-history`).
+- Protected-path checks: non-ASCII file names, files renamed out of a protected
+  path, and a pull request that edits `experiments/policy.json` to remove its
+  own protection. The policy is now read from the target branch.
+- A `benchmark-uplift` claim with a minimum delta of zero or less.
+- A product guardrail satisfied only by a baseline-arm run.
+- The same input counted under several item ids.
+- A verdict dated before the seal or before its evidence, or with an unreadable
+  date.
+
+Gate changes: evidence that used to fail and now passes
+
+- A rejected experiment no longer blocks a later accepted experiment from
+  changing the same path in repository-wide validation.
+- A phase below the minimum sample size no longer blocks a `rejected`,
+  `inconclusive` or `blocked` verdict. It still cannot be accepted.
+- A declared runtime directory authorizes the files beneath it.
+- A reported mean is compared with a relative tolerance, so a plain mean of
+  large values is not rejected for floating-point rounding.
+- Timestamps parse the same on every supported Python, including fractional
+  seconds and `+0000` offsets.
+
+Fixed
+
+- Installs with `pip install --target` or `--user` could not find the schemas.
+  They now ship inside the package.
+- `write_json` always writes LF, so evidence recorded on Windows hashes the same
+  on Linux.
+- Malformed input is reported instead of crashing: unreadable timestamps,
+  values too large for a float, a manifest or policy that is not a JSON object,
+  a repository root that does not exist, and characters the console cannot
+  encode.
+- `aek plan --flip-rate` no longer errors when the expected gain exceeds the
+  flip rate, and a steady instrument can be planned for. `aek noise` shows the
+  run count at the top of the spread's range as well as at its point estimate.
+- A shallow clone is reported as such under `--git-provenance`.
+
+Unchanged
+
+- The bootstrap decision rule and all three schemas.
+
+## 0.3.0 (2026-11-27)
 
 Added
 
@@ -20,7 +111,7 @@ Changed
 - The skill moved to `skills/evidence-first-experiments/`, the layout ECC uses,
   with identical copies under `.agents/skills/` and `.codex/skills/`.
 - The skill now starts with noise measurement and a project checkpoint, asks
-  for a prediction and a plan before sealing, adds a behaviour check before
+  for a prediction and a plan before sealing, adds a behavior check before
   outcome runs, and ends with a ledger. It gains "When to Activate",
   "Anti-Patterns" and "Related Skills" sections.
 
@@ -29,7 +120,7 @@ Unchanged
 - The acceptance contract, the schemas and the evidence gate. No existing
   manifest or evidence is judged differently.
 
-## 0.2.0
+## 0.2.0 (2026-09-04)
 
 Hardened scientific acceptance: paired-bootstrap lower bound, per-item
 observations, exact repeat, disjoint validation, and succession of accepted

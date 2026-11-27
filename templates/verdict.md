@@ -14,7 +14,7 @@
 
 Record paired development, exact-repeat, disjoint validation, product guardrail,
 resource, and artifact links. State missing evidence plainly. A pleasing story is
-not a measurement; the Order has learned this the expensive way.
+not a measurement.
 
 ## Runtime disposition
 

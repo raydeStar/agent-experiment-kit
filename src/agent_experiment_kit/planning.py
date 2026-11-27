@@ -31,7 +31,7 @@ def chi2_quantile(probability: float, degrees: int) -> float:
 
 
 def score_spread(scores: list[float]) -> dict[str, Any]:
-    """Summarise repeated runs of one unchanged version, given their totals."""
+    """Summarize repeated runs of one unchanged version, given their totals."""
     if len(scores) < 2:
         raise ContractError("noise needs at least two runs of the same version")
     count = len(scores)
@@ -127,12 +127,24 @@ def observation_noise(documents: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def difference_sd_from_flip_rate(flip_rate: float, gain: float = 0.0) -> float:
-    """Paired-difference sd for a pass/fail metric, from the share that flip."""
-    if not 0 < flip_rate <= 1:
-        raise ContractError("flip rate must be above 0 and at most 1")
-    if abs(gain) > flip_rate:
-        raise ContractError("the gain cannot exceed the share of items that flip")
-    return math.sqrt(flip_rate - gain * gain)
+    """Paired-difference sd for a pass/fail metric.
+
+    `flip_rate` is the share of items on which two runs of the same version
+    disagree. A candidate with a real gain also changes items the noise leaves
+    alone, so it disagrees with the baseline on more items than that. Its gain
+    is assumed to land on items independently of the noise.
+    """
+    if not 0 <= flip_rate <= 1:
+        raise ContractError("flip rate must be between 0 and 1")
+    if abs(gain) > 1:
+        raise ContractError("for a pass/fail metric the gain cannot exceed 1")
+    disagreement = flip_rate + abs(gain) * (1 - flip_rate)
+    variance = disagreement - gain * gain
+    if variance <= 0:
+        raise ContractError(
+            "no spread to plan with: give a flip rate above 0 or an expected gain"
+        )
+    return math.sqrt(variance)
 
 
 def plan(
