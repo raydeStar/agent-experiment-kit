@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-experiment-kit"
-version = "0.2.0"
+version = "0.3.0"
 description = "Evidence-first experiment contracts and CI gates for agent systems"
 readme = "README.md"
 requires-python = ">=3.10"
