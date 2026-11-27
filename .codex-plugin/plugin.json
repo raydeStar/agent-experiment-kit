@@ -1,0 +1,33 @@
+{
+  "name": "agent-experiment-kit",
+  "version": "0.3.0",
+  "description": "Evidence-first experiment gate for agent and model changes: noise measurement, test planning, sealed preregistration, paired confidence bounds, exact repeats and disjoint holdouts.",
+  "author": {
+    "name": "raydeStar"
+  },
+  "repository": "https://github.com/raydeStar/agent-experiment-kit",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "experiments",
+    "evals",
+    "benchmarks",
+    "skills"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Agent Experiment Kit",
+    "shortDescription": "Plan, seal and judge agent experiments with evidence that can see its own noise.",
+    "longDescription": "A narrow decision layer for agent and model experiments. It measures run-to-run noise, checks that a planned test can pass, seals a preregistered manifest, and accepts a change only when a paired lower confidence bound clears a predeclared effect, repeats exactly, and holds on a disjoint set.",
+    "developerName": "raydeStar",
+    "category": "Coding",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Use the evidence-first-experiments skill to plan and judge one experiment."
+    ]
+  }
+}

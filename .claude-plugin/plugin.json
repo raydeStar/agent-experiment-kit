@@ -1,0 +1,22 @@
+{
+  "name": "agent-experiment-kit",
+  "version": "0.3.0",
+  "description": "Evidence-first experiment gate for agent and model changes: noise measurement, test planning, sealed preregistration, paired confidence bounds, exact repeats and disjoint holdouts.",
+  "author": {
+    "name": "raydeStar"
+  },
+  "repository": "https://github.com/raydeStar/agent-experiment-kit",
+  "license": "MIT",
+  "keywords": [
+    "experiments",
+    "evals",
+    "benchmarks",
+    "agents",
+    "skills",
+    "preregistration",
+    "evidence"
+  ],
+  "skills": [
+    "./skills/"
+  ]
+}

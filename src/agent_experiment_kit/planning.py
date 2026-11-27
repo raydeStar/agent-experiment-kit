@@ -127,7 +127,7 @@ def observation_noise(documents: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def difference_sd_from_flip_rate(flip_rate: float, gain: float = 0.0) -> float:
-    """Paired-difference sd for a pass/fail metric, from the share of items that flip."""
+    """Paired-difference sd for a pass/fail metric, from the share that flip."""
     if not 0 < flip_rate <= 1:
         raise ContractError("flip rate must be above 0 and at most 1")
     if abs(gain) > flip_rate:
