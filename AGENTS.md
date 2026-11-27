@@ -31,6 +31,12 @@ make it in passing.
 - Version numbers in `pyproject.toml`, `src/agent_experiment_kit/__init__.py`
   and the four plugin and marketplace manifests move together; a test checks
   this.
+- The schemas ship inside the package at `src/agent_experiment_kit/schemas/`.
+  The copies under `schemas/` are the published reference and must be
+  byte-identical; a test checks this.
+- Values read from manifests and run files reach git as arguments. Only a
+  value that passed its schema, and for revisions `is_commit_sha`, may get
+  that far.
 - Record user-visible changes in `CHANGELOG.md`.
 
 ## Layout

@@ -36,10 +36,60 @@ Changed
   dependency files.
 - One name for the threshold, "minimum delta", across the docs and the skill.
 
+Security
+
+- Fixed a git argument injection. Run files were read without schema checks and
+  their `source_sha` was passed to git, so a pull request could make
+  `aek validate --changed-base` write to an arbitrary file. Run files are now
+  schema-checked before any git call, and only a full commit SHA may be passed
+  as a revision.
+
+Gate changes: evidence that used to pass and now fails
+
+- A run file under `runs/` that the manifest does not list.
+- Two accepted experiments measured at the same commit no longer cancel each
+  other's path enforcement.
+- A file deleted and re-added through a merge is still held to its first
+  commit (`git log --full-history`).
+- Protected-path checks: non-ASCII file names, files renamed out of a protected
+  path, and a pull request that edits `experiments/policy.json` to remove its
+  own protection. The policy is now read from the target branch.
+- A `benchmark-uplift` claim with a minimum delta of zero or less.
+- A product guardrail satisfied only by a baseline-arm run.
+- The same input counted under several item ids.
+- A verdict dated before the seal or before its evidence, or with an unreadable
+  date.
+
+Gate changes: evidence that used to fail and now passes
+
+- A rejected experiment no longer blocks a later accepted experiment from
+  changing the same path in repository-wide validation.
+- A phase below the minimum sample size no longer blocks a `rejected`,
+  `inconclusive` or `blocked` verdict. It still cannot be accepted.
+- A declared runtime directory authorizes the files beneath it.
+- A reported mean is compared with a relative tolerance, so a plain mean of
+  large values is not rejected for floating-point rounding.
+- Timestamps parse the same on every supported Python, including fractional
+  seconds and `+0000` offsets.
+
+Fixed
+
+- Installs with `pip install --target` or `--user` could not find the schemas.
+  They now ship inside the package.
+- `write_json` always writes LF, so evidence recorded on Windows hashes the same
+  on Linux.
+- Malformed input is reported instead of crashing: unreadable timestamps,
+  values too large for a float, a manifest or policy that is not a JSON object,
+  a repository root that does not exist, and characters the console cannot
+  encode.
+- `aek plan --flip-rate` no longer errors when the expected gain exceeds the
+  flip rate, and a steady instrument can be planned for. `aek noise` shows the
+  run count at the top of the spread's range as well as at its point estimate.
+- A shallow clone is reported as such under `--git-provenance`.
+
 Unchanged
 
-- The decision rule and the schemas. No existing manifest or evidence is judged
-  differently.
+- The bootstrap decision rule and all three schemas.
 
 ## 0.3.0 (2026-11-27)
 

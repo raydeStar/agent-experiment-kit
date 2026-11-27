@@ -261,3 +261,28 @@ def test_init_checks_the_baseline_commit_in_a_git_repository(
     assert main(init_args(tmp_path)) == 2
     assert "baseline SHA is not a commit" in capsys.readouterr().err
     assert not (tmp_path / "experiments" / EXPERIMENT / "manifest.json").exists()
+
+
+def test_init_refuses_an_uplift_claim_without_a_positive_delta(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = init_args(tmp_path)
+    arguments[arguments.index("--minimum-delta") + 1] = "0"
+    assert main(arguments) == 2
+    assert "positive --minimum-delta" in capsys.readouterr().err
+
+
+def test_init_refuses_an_unreadable_seal_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = init_args(tmp_path)
+    arguments[arguments.index("--sealed-at") + 1] = "yesterday"
+    assert main(arguments) == 2
+    assert "invalid timestamp" in capsys.readouterr().err
+
+
+def test_init_warns_when_the_sample_is_too_small_for_the_bound(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(init_args(tmp_path)) == 0
+    assert "optimistic below about 30" in capsys.readouterr().err

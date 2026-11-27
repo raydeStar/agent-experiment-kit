@@ -145,8 +145,10 @@ fallback model, a disabled tool, or a degraded evaluator is a different run.
 Every scheduled item stays in the denominator. A clean timeout or budget
 exhaustion is a failure of the arm that produced it. An infrastructure failure
 is not an observation: do not score it as zero for either arm, and do not judge
-a candidate against a baseline run that failed or is incomplete. Rerun the
-whole phase as a new run and keep the broken one as evidence.
+a candidate against a baseline run that failed or is incomplete. The gate
+allows one run per arm per phase and refuses run files that are not listed,
+so a broken run cannot be quietly replaced. Record the experiment as
+`blocked`, keep its evidence, and seal a new revision to run again.
 
 Do not inspect hidden expected answers, scorer predicates, or evaluator
 internals while optimizing. Do not weaken the evaluator.

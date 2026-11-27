@@ -33,7 +33,8 @@ on the 54 tasks twice, which is 108 paired items.
   items give a mean difference of 0.046 and a 95% lower bound of about -0.012.
   The gate would have rejected it for any positive minimum delta.
 - **The scorer could not confirm a one-task gain.** `aek noise` puts that at
-  ten runs of each version, on a target that gave one run a day.
+  ten runs of each version, or 28 if the spread sits at the top of its
+  measured range, on a target that gave one run a day.
 - **A 58-item phase passes only very large gains.** With a minimum delta of
   0.02 and the measured spread, `aek plan` puts the smallest reliably passable
   gain at 0.14, about eight tasks, when the baseline solved nine.

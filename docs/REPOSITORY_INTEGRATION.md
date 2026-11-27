@@ -46,6 +46,18 @@ Make the `evidence-gate` job a required status check on your default branch.
 The workflow passes the pull request's base SHA to the validator, so an older
 acceptance for the same path cannot authorize a new change.
 
+Two consequences are worth knowing before you rely on it:
+
+- **The pull request is judged by the target branch's policy.** A change to
+  `experiments/policy.json` takes effect once it has merged, so a pull request
+  cannot remove its own protection. A repository adding its first policy file
+  is judged by the new one.
+- **An acceptance holds only while its sealed baseline is the merge base.** If
+  the target branch moves after the experiment was sealed, the experiment no
+  longer authorizes the change: rebase and measure again, or merge promptly.
+  This is deliberate. A candidate is accepted against the code it was measured
+  on, not against whatever the branch has since become.
+
 If you keep the kit in a private fork, allow your other private repositories
 to use its action under the fork's **Settings > Actions > General > Access**.
 

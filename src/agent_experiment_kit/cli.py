@@ -431,12 +431,15 @@ def command_noise(args: argparse.Namespace) -> int:
             )
             if args.gain is not None:
                 needed = runs_needed(spread["sd"], args.gain)
+                needed_high = runs_needed(spread["sd_high"], args.gain)
                 spread["gain"] = args.gain
                 spread["runs_needed"] = needed
+                spread["runs_needed_high"] = needed_high
                 lines.append(
                     f"Where only totals are visible, catching a true gain of "
                     f"{args.gain:g} takes {needed} run(s) of each version "
-                    f"(80 times in 100, false alarms 5 in 100)."
+                    f"(80 times in 100, false alarms 5 in 100), "
+                    f"or {needed_high} if the true spread is at the top of its range."
                 )
     if args.observations:
         documents = []
@@ -545,6 +548,10 @@ def command_plan(args: argparse.Namespace) -> int:
                 f"{result['items_needed_one_phase']} items for one phase, or "
                 f"{result['items_needed_all_phases']} for all {result['phases']}."
             )
+    lines.append(
+        "These figures are the best case. The spread between identical runs is a "
+        "floor: a candidate that helps some items and hurts others spreads wider."
+    )
     _emit(result, lines, args.json)
     return 0
 

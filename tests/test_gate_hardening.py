@@ -257,7 +257,7 @@ def test_a_rejected_experiment_does_not_freeze_its_paths_forever(
     write_json(rejected_path, rejected)
     restored = commit(tmp_path, "Reject and restore")
 
-    accepted_path, accepted = experiment(tmp_path, restored, "exp-accepted")
+    _, accepted = experiment(tmp_path, restored, "exp-accepted")
     (tmp_path / RUNTIME).write_text("candidate = 'second idea'\n", encoding="utf-8")
     candidate = commit(tmp_path, "Second candidate")
     accept(tmp_path, accepted, restored, candidate)

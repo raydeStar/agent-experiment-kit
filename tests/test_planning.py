@@ -117,11 +117,17 @@ def test_baseline_runs_must_be_true_repeats() -> None:
 
 def test_flip_rate_gives_the_pass_fail_difference_sd() -> None:
     assert difference_sd_from_flip_rate(0.25) == pytest.approx(0.5)
-    assert difference_sd_from_flip_rate(0.25, 0.1) == pytest.approx(math.sqrt(0.24))
+    # 25% of items flip by noise; a 0.1 gain changes a further tenth of the rest.
+    assert difference_sd_from_flip_rate(0.25, 0.1) == pytest.approx(math.sqrt(0.315))
+    # A steady instrument can still be planned for once a gain is expected.
+    assert difference_sd_from_flip_rate(0.0, 0.1) == pytest.approx(0.3)
+    assert difference_sd_from_flip_rate(0.05, 0.1) > 0
     with pytest.raises(ContractError):
         difference_sd_from_flip_rate(0.0)
     with pytest.raises(ContractError):
-        difference_sd_from_flip_rate(0.1, 0.5)
+        difference_sd_from_flip_rate(0.1, 1.5)
+    with pytest.raises(ContractError):
+        difference_sd_from_flip_rate(1.2)
 
 
 def test_more_items_let_the_rule_see_smaller_gains() -> None:
@@ -294,7 +300,7 @@ def test_plan_command_reads_the_sealed_rule_from_a_manifest(
     assert result["minimum_delta"] == 0.05
     assert result["confidence_level"] == 0.95
     assert result["items"] == 20
-    assert result["difference_sd"] == pytest.approx(math.sqrt(0.2 - 0.01))
+    assert result["difference_sd"] == pytest.approx(math.sqrt(0.2 + 0.1 * 0.8 - 0.01))
     assert main(arguments) == 0
     assert "One phase passes" in capsys.readouterr().out
 

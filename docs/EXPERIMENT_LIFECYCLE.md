@@ -214,6 +214,11 @@ experiment the declared runtime paths must not have changed since it.
 - Every run started after the seal. Timestamps are self-reported; the commit
   order is what `--git-provenance` verifies.
 - There is one run per arm per phase. A second one is an error, not an average.
+- Every file in `runs/` is listed in the manifest. An unlisted run file is a
+  hidden attempt and fails validation.
+- No input is counted twice under different item ids.
+- The product guardrail run is a candidate run.
+- The verdict is dated after the seal and after the evidence it judges.
 - Baseline and candidate cover the same items with the same input
   fingerprints.
 - The exact repeat uses the development item set and starts after development
@@ -229,3 +234,13 @@ A run file carries a fingerprint of its item set so that two runs can be shown
 to cover the same items. It is the SHA-256 of the canonical JSON of the list of
 `{item_id, input_fingerprint}` pairs, sorted by `item_id`. `aek record`
 computes it; the definition is here for anyone writing run files another way.
+
+## Practical notes
+
+- `--repository-root` goes before the command: `aek --repository-root . validate`.
+- `python -m agent_experiment_kit` is the same as `aek`.
+- Exit codes: 0 for success, 1 when evidence fails validation, 2 for a usage
+  error or input the kit cannot read.
+- `--git-provenance` needs full history. In CI, check out with `fetch-depth: 0`.
+- If a run breaks for reasons unrelated to the candidate, do not replace it.
+  Finalize the experiment as `blocked` and seal a new revision.
