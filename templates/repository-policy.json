@@ -1,6 +1,5 @@
 {
   "schema_version": "1.0",
-  "experiments_root": "experiments",
   "protected_runtime_paths": [
     "src/**",
     "app/**"

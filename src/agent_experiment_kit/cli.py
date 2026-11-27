@@ -12,6 +12,7 @@ from .core import (
     ContractError,
     load_json,
     manifest_digest,
+    parse_time,
     run_git,
     sha256_file,
     sha256_json,
@@ -29,7 +30,9 @@ from .validation import (
     _observation_map,
     accepted_runtime_frontier,
     analyze_phases,
+    frontier_candidates,
     load_policy,
+    load_policy_at,
     load_runs,
     validate_changed_runtime,
     validate_manifest,
@@ -42,6 +45,7 @@ def _manifest_path(root: Path, experiment_id: str) -> Path:
 
 
 PLACEHOLDER_PREFIX = "replace-with"
+SMALL_SAMPLE = 30
 EVIDENCE_ATTRIBUTES = (
     "# Evidence is hashed byte for byte. Never let git convert its line endings.\n"
     "* -text\n"
@@ -68,6 +72,17 @@ def command_init(args: argparse.Namespace) -> int:
     if path.exists():
         raise ContractError(f"experiment already exists: {path}")
     configuration_snapshot = load_json(Path(args.configuration_file).resolve())
+    if args.sealed_at:
+        parse_time(args.sealed_at)
+    if args.claim_scope == "benchmark-uplift" and args.minimum_delta <= 0:
+        raise ContractError("benchmark-uplift requires a positive --minimum-delta")
+    if args.minimum_sample_size < SMALL_SAMPLE:
+        print(
+            f"WARNING the bootstrap bound is optimistic below about {SMALL_SAMPLE} "
+            f"paired items: at {args.minimum_sample_size} it passes a gain equal to "
+            "the minimum delta more often than the confidence level implies.",
+            file=sys.stderr,
+        )
     placeholders = _placeholders(configuration_snapshot)
     if placeholders:
         raise ContractError(
@@ -255,26 +270,32 @@ def _find_manifests(root: Path, requested: str | None) -> list[Path]:
 
 def command_validate(args: argparse.Namespace) -> int:
     root = Path(args.repository_root).resolve()
+    if not root.is_dir():
+        raise ContractError(f"repository root is not a directory: {root}")
     policy = load_policy(root)
     manifests = _find_manifests(root, args.id)
     failures = 0
-    loaded = [(path, load_json(path)) for path in manifests]
-    frontier = (
-        {}
-        if args.id or not args.git_provenance
-        else accepted_runtime_frontier(root, loaded)
-    )
-    for path, manifest in loaded:
+    loaded = []
+    for path in manifests:
+        try:
+            loaded.append((path, load_json(path)))
+        except ContractError as exc:
+            failures += 1
+            print(f"FAIL {path}")
+            print(f"  - {exc}")
+    repository_wide = bool(args.git_provenance) and not args.id
+    frontier = accepted_runtime_frontier(root, loaded) if repository_wide else {}
+    superseding = frontier_candidates(root, loaded) if repository_wide else None
+    for path, _ in loaded:
         errors = validate_manifest(
             path,
             repository_root=root,
             git_provenance=args.git_provenance,
             policy=policy,
             accepted_runtime_head_paths=(
-                None
-                if args.id or not args.git_provenance
-                else frontier.get(path.resolve(), set())
+                frontier.get(path.resolve(), set()) if repository_wide else None
             ),
+            superseding_candidates=superseding,
         )
         if errors:
             failures += 1
@@ -284,8 +305,12 @@ def command_validate(args: argparse.Namespace) -> int:
         else:
             print(f"PASS {path}")
     if args.changed_base:
+        # A pull request is judged by the policy of the branch it targets, so it
+        # cannot remove its own protection. A repository adopting a policy for
+        # the first time has none at the base, and the new one applies.
+        base_policy = load_policy_at(root, args.changed_base) or policy
         changed_errors = validate_changed_runtime(
-            root, loaded, args.changed_base, policy
+            root, loaded, args.changed_base, base_policy
         )
         if changed_errors:
             failures += 1
@@ -752,6 +777,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="backslashreplace")
     parser = build_parser()
     args = parser.parse_args(argv)
     try:

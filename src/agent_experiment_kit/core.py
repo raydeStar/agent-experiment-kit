@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -10,6 +11,13 @@ from typing import Any
 
 LANES = {"model-capacity", "harness-capability", "product-quality"}
 PHASES = {"development", "exact-repeat", "validation", "product-guardrail"}
+
+_COMMIT_SHA = re.compile("[0-9a-f]{40}")
+_TIMESTAMP = re.compile(
+    "([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt ]"
+    "([0-9]{2}:[0-9]{2})(:[0-9]{2})?([.][0-9]+)?"
+    "(Z|z|[+-][0-9]{2}:?[0-9]{2})"
+)
 
 
 class ContractError(ValueError):
@@ -24,13 +32,35 @@ def sha256_json(value: Any) -> str:
     return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
 
 
-def parse_time(value: str) -> datetime:
+def is_commit_sha(value: Any) -> bool:
+    """True for a full lowercase commit SHA: the only revision form evidence may name.
+
+    Values read from manifests and run files reach git as arguments. Anything
+    that is not a plain SHA, such as a string beginning with a dash, must never
+    get that far.
+    """
+    return isinstance(value, str) and _COMMIT_SHA.fullmatch(value) is not None
+
+
+def parse_time(value: Any) -> datetime:
+    """Parse an ISO 8601 timestamp with a timezone, the same way on every Python."""
+    match = _TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        raise ContractError(
+            f"invalid timestamp (need ISO 8601 with a timezone): {value}"
+        )
+    date, clock, seconds, fraction, zone = match.groups()
+    fraction = (fraction or ".0")[:7].ljust(7, "0")
+    if zone in "Zz":
+        zone = "+00:00"
+    elif ":" not in zone:
+        zone = f"{zone[:3]}:{zone[3:]}"
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(
+            f"{date}T{clock}{seconds or ':00'}{fraction}{zone}"
+        )
     except ValueError as exc:
         raise ContractError(f"invalid timestamp: {value}") from exc
-    if parsed.tzinfo is None:
-        raise ContractError(f"timestamp must include a timezone: {value}")
     return parsed.astimezone(timezone.utc)
 
 
@@ -40,22 +70,26 @@ def utc_now() -> str:
 
 def load_json(path: Path) -> dict[str, Any]:
     try:
-        loaded: dict[str, Any] = json.loads(
+        loaded = json.loads(
             path.read_text(encoding="utf-8"),
             parse_constant=lambda value: (_ for _ in ()).throw(
                 ValueError(f"non-finite JSON number: {value}")
             ),
         )
-        return loaded
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         raise ContractError(f"cannot read JSON from {path}: {exc}") from exc
+    if not isinstance(loaded, dict):
+        raise ContractError(f"expected a JSON object in {path}")
+    return loaded
 
 
 def write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Always LF: evidence is hashed byte for byte and must not differ by platform.
     path.write_text(
         json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
 
 
@@ -85,7 +119,13 @@ def manifest_digest(manifest: dict[str, Any]) -> str:
 
 def run_git(repository: Path, *args: str) -> str:
     completed = subprocess.run(
-        ["git", *args], cwd=repository, text=True, capture_output=True, check=False
+        ["git", *args],
+        cwd=repository,
+        capture_output=True,
+        check=False,
+        # git writes paths as UTF-8 whatever the platform's default encoding is.
+        encoding="utf-8",
+        errors="replace",
     )
     if completed.returncode:
         detail = completed.stderr.strip() or completed.stdout.strip()
@@ -94,9 +134,21 @@ def run_git(repository: Path, *args: str) -> str:
 
 
 def added_in_commit(repository: Path, path: Path) -> str:
+    """The commit that first added `path`, on any branch that reached HEAD.
+
+    `--full-history` matters: without it git simplifies history, and a file
+    deleted on one branch and re-added on another appears to have been added
+    only once, by the later commit.
+    """
     relative = path.resolve().relative_to(repository.resolve()).as_posix()
     output = run_git(
-        repository, "log", "--diff-filter=A", "--format=%H", "--", relative
+        repository,
+        "log",
+        "--full-history",
+        "--diff-filter=A",
+        "--format=%H",
+        "--",
+        relative,
     )
     commits = [line for line in output.splitlines() if line]
     if not commits:

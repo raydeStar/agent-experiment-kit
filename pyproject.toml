@@ -63,14 +63,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-agent_experiment_kit = ["py.typed"]
-
-[tool.setuptools.data-files]
-"share/agent-experiment-kit/schemas" = [
-  "schemas/experiment-manifest-v2.schema.json",
-  "schemas/run-result-v2.schema.json",
-  "schemas/observations-v1.schema.json"
-]
+agent_experiment_kit = ["py.typed", "schemas/*.json"]
 
 [tool.pytest.ini_options]
 addopts = "-q"
