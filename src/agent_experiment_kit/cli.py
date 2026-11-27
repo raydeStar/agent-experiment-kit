@@ -13,6 +13,13 @@ from .core import (
     utc_now,
     write_json,
 )
+from .planning import (
+    difference_sd_from_flip_rate,
+    observation_noise,
+    plan,
+    runs_needed,
+    score_spread,
+)
 from .validation import (
     _observation_map,
     accepted_runtime_frontier,
@@ -21,6 +28,7 @@ from .validation import (
     load_runs,
     validate_changed_runtime,
     validate_manifest,
+    validate_schema,
 )
 
 
@@ -202,6 +210,154 @@ def command_finalize(args: argparse.Namespace) -> int:
     return 0
 
 
+def _emit(report: dict, lines: list[str], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print("\n".join(lines))
+
+
+def command_noise(args: argparse.Namespace) -> int:
+    if not args.scores and not args.observations:
+        raise ContractError("noise needs --scores, --observations, or both")
+    if args.gain is not None and not args.scores:
+        raise ContractError("--gain needs --scores")
+    report: dict = {}
+    lines: list[str] = []
+    if args.scores:
+        spread = score_spread(args.scores)
+        report["scores"] = spread
+        lines.append(
+            f"{spread['runs']} runs of one version: mean {spread['mean']:.2f}, "
+            f"lowest {spread['min']:g}, highest {spread['max']:g}."
+        )
+        if spread["sd"] == 0:
+            lines.append(
+                "Every run matched. The instrument is steady, or there are too few "
+                "runs to see it move; add runs before relying on this."
+            )
+        else:
+            lines.append(
+                f"Run-to-run spread (sd): {spread['sd']:.2f}. With this few runs the "
+                f"true spread is plausibly {spread['sd_low']:.2f} to "
+                f"{spread['sd_high']:.2f}."
+            )
+            lines.append(
+                f"Two runs of the same version differ by less than "
+                f"{spread['typical_gap']:.1f} half the time, and by less than "
+                f"{spread['rare_gap']:.1f} nineteen times in twenty."
+            )
+            if args.gain is not None:
+                needed = runs_needed(spread["sd"], args.gain)
+                spread["gain"] = args.gain
+                spread["runs_needed"] = needed
+                lines.append(
+                    f"Where only totals are visible, catching a true gain of "
+                    f"{args.gain:g} takes {needed} run(s) of each version "
+                    f"(80 times in 100, false alarms 5 in 100)."
+                )
+    if args.observations:
+        documents = []
+        for name in args.observations:
+            document = load_json(Path(name).resolve())
+            errors = validate_schema(document, "observations-v1.schema.json")
+            if errors:
+                raise ContractError(f"{name}: {errors[0]}")
+            documents.append(document)
+        noise = observation_noise(documents)
+        report["observations"] = noise
+        means = ", ".join(f"{value:.3f}" for value in noise["run_means"])
+        lines.append(
+            f"{noise['runs']} baseline runs on {noise['items']} items; "
+            f"run means {means}."
+        )
+        lines.append(
+            f"{noise['unsteady_items']} of {noise['items']} items changed value "
+            f"between runs."
+        )
+        if noise["difference_sd"] == 0:
+            lines.append(
+                "The runs agree on every item. Uncertainty then comes from which "
+                "items the slice contains, which the gate's bootstrap already covers."
+            )
+        else:
+            lines.append(
+                f"Two identical runs disagree on {100 * noise['flip_rate']:.1f}% of "
+                f"items; the paired difference has sd {noise['difference_sd']:.3f}."
+            )
+            lines.append(
+                f"Plan with: aek plan --difference-sd {noise['difference_sd']:.3f}"
+            )
+    _emit(report, lines, args.json)
+    return 0
+
+
+def command_plan(args: argparse.Namespace) -> int:
+    minimum_delta = args.minimum_delta
+    confidence_level = args.confidence_level
+    items = args.items
+    if args.id:
+        root = Path(args.repository_root).resolve()
+        metric = load_json(_manifest_path(root, args.id))["evaluation"][
+            "primary_metric"
+        ]
+        if minimum_delta is None:
+            minimum_delta = float(metric["minimum_delta"])
+        if confidence_level is None:
+            confidence_level = float(metric["analysis"]["confidence_level"])
+        if items is None:
+            items = int(metric["analysis"]["minimum_sample_size"])
+    if minimum_delta is None or items is None:
+        raise ContractError("plan needs --id, or both --minimum-delta and --items")
+    if confidence_level is None:
+        confidence_level = 0.95
+    if (args.difference_sd is None) == (args.flip_rate is None):
+        raise ContractError("plan needs exactly one of --difference-sd or --flip-rate")
+    difference_sd = (
+        args.difference_sd
+        if args.difference_sd is not None
+        else difference_sd_from_flip_rate(args.flip_rate, args.expected_gain or 0.0)
+    )
+    result = plan(
+        minimum_delta,
+        confidence_level,
+        items,
+        difference_sd,
+        expected_gain=args.expected_gain,
+        target=args.target,
+    )
+    times = round(100 * args.target)
+    lines = [
+        f"Rule: lower {100 * confidence_level:g}% bound of the paired difference "
+        f">= {minimum_delta:g}, on {items} items (difference sd {difference_sd:.3f}).",
+        f"One phase passes {times} times in 100 only if the true gain is at least "
+        f"{result['smallest_gain_one_phase']:.3f}.",
+        f"All {result['phases']} gated phases pass {times} times in 100 only if the "
+        f"true gain is at least {result['smallest_gain_all_phases']:.3f}.",
+        f"With no true gain, one phase passes "
+        f"{100 * result['false_pass_if_no_gain']:.2f}% of the time.",
+    ]
+    if args.expected_gain is not None:
+        lines.append(
+            f"Expected gain {args.expected_gain:g}: one phase passes "
+            f"{100 * result['phase_pass']:.1f}% of the time, all "
+            f"{result['phases']} about {100 * result['all_phases_pass']:.1f}%."
+        )
+        if result["items_needed_one_phase"] is None:
+            lines.append(
+                "A true gain at or below the minimum delta cannot pass reliably at "
+                "any sample size. Lower the minimum delta or find a larger effect."
+            )
+        else:
+            lines.append(
+                f"To pass {times} times in 100 at that gain, plan "
+                f"{result['items_needed_one_phase']} items for one phase, or "
+                f"{result['items_needed_all_phases']} for all {result['phases']}."
+            )
+    _emit(result, lines, args.json)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="aek", description="Evidence-first agent experiment gate"
@@ -287,6 +443,56 @@ def build_parser() -> argparse.ArgumentParser:
     finalize.add_argument("--reason", required=True)
     finalize.add_argument("--decided-at")
     finalize.set_defaults(func=command_finalize)
+
+    noise = subparsers.add_parser(
+        "noise", help="measure how much an unchanged version varies between runs"
+    )
+    noise.add_argument(
+        "--scores",
+        type=float,
+        nargs="+",
+        help="totals from repeated runs of one unchanged version",
+    )
+    noise.add_argument(
+        "--gain",
+        type=float,
+        help="with --scores: a gain in the same units, to size a totals-only test",
+    )
+    noise.add_argument(
+        "--observations",
+        nargs="+",
+        help="observation files from repeated baseline runs on identical items",
+    )
+    noise.add_argument("--json", action="store_true")
+    noise.set_defaults(func=command_noise)
+
+    planner = subparsers.add_parser(
+        "plan", help="check whether a planned test can pass the lower-bound rule"
+    )
+    planner.add_argument(
+        "--id", help="read minimum delta, confidence and sample size from a manifest"
+    )
+    planner.add_argument("--minimum-delta", type=float)
+    planner.add_argument("--confidence-level", type=float)
+    planner.add_argument("--items", type=int, help="paired items per phase")
+    planner.add_argument(
+        "--difference-sd",
+        type=float,
+        help="sd of the per-item paired difference, from `aek noise --observations`",
+    )
+    planner.add_argument(
+        "--flip-rate",
+        type=float,
+        help="for pass/fail metrics: share of items on which two runs disagree",
+    )
+    planner.add_argument(
+        "--expected-gain",
+        type=float,
+        help="the true gain you predict, in the metric's units",
+    )
+    planner.add_argument("--target", type=float, default=0.8)
+    planner.add_argument("--json", action="store_true")
+    planner.set_defaults(func=command_plan)
     return parser
 
 

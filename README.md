@@ -44,6 +44,27 @@ python -m pytest
 aek --repository-root . validate --git-provenance
 ```
 
+## Plan before sealing
+
+The gate rejects false wins. It cannot tell you, before a run, whether your
+sample could ever clear its bound. Two commands answer that first:
+
+```powershell
+aek noise --observations instrument/run-1.json instrument/run-2.json instrument/run-3.json
+aek plan --minimum-delta 0.02 --items 58 --difference-sd 0.37 --expected-gain 0.05
+```
+
+`aek noise` compares repeated runs of the unchanged baseline and reports how
+far identical runs disagree. `aek plan` reports the smallest true gain the
+lower-bound rule can pass at that sample size, the chance your predicted gain
+passes, and the items needed. Do not seal an experiment whose predicted gain
+passes less than about half the time. See [planning](docs/PLANNING.md), the
+[project checkpoint](docs/PROJECT_CHECKPOINT.md), and the
+[case study](docs/CASE_STUDY_NOISY_INSTRUMENT.md) that prompted them.
+
+These commands are advisory. They do arithmetic on numbers you supply and never
+touch a manifest, a holdout or the gate's decision.
+
 ## Start an experiment
 
 ```powershell
@@ -82,13 +103,29 @@ See [scientific acceptance](docs/SCIENTIFIC_ACCEPTANCE.md),
 [repository integration](docs/REPOSITORY_INTEGRATION.md), the
 [manifest schema](schemas/experiment-manifest-v2.schema.json), the
 [run schema](schemas/run-result-v2.schema.json), the
-[observation schema](schemas/observations-v1.schema.json), and the discoverable skill at
-`.codex/skills/evidence-first-experiments/SKILL.md`.
+[observation schema](schemas/observations-v1.schema.json), the skill at
+[`skills/evidence-first-experiments/SKILL.md`](skills/evidence-first-experiments/SKILL.md),
+and the read-only [experiment judge](agents/experiment-judge.md) agent.
 
 The portable wrappers `scripts/initialize.py`, `scripts/validate.py`,
-`scripts/compare.py`, and `scripts/finalize.py` expose the same commands when an
+`scripts/compare.py`, `scripts/finalize.py`, `scripts/noise.py`, and
+`scripts/plan.py` expose the same commands when an
 installed console entry point is inconvenient. They always target the current
 repository and return the gate's exact exit code.
+
+## Use with ECC
+
+The kit is narrow on purpose: it decides whether a measured improvement is
+real. [ECC](https://github.com/affaan-m/ECC) covers the surrounding harness
+work. The skill and agent here use ECC's layout and frontmatter, with plugin
+manifests for Claude Code and Codex, so both install side by side.
+[Using the kit with ECC](docs/USING_WITH_ECC.md) says who does what, which
+fundamentals stay with the kit, and what to do where the two disagree.
+
+The skill's source is `skills/evidence-first-experiments/SKILL.md`. Identical
+copies under `.agents/skills/` and `.codex/skills/` serve repository-local
+discovery; edit the source and copy it. See [AGENTS.md](AGENTS.md) and the
+[changelog](CHANGELOG.md).
 
 ## Boundaries
 

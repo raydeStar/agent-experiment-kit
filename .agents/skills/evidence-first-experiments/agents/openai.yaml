@@ -1,0 +1,4 @@
+interface:
+  display_name: "Evidence-First Experiments"
+  short_description: "Plan, seal and judge experiments that can see their own noise"
+  default_prompt: "Use $evidence-first-experiments to plan and judge one experiment."

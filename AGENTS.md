@@ -1,0 +1,45 @@
+# Working in this repository
+
+This repository is the experiment gate itself. Changes here alter how every
+caller's experiments are judged, so the bar is higher than for ordinary code.
+
+## What must not weaken
+
+- The sealed manifest digest and the rule that it is committed before results.
+- Per-item pairing on identical input fingerprints.
+- The lower-confidence-bound decision rule and its predeclared minimum effect
+  and minimum sample size.
+- Exact repeat, disjoint validation, lane-scoped claims, and removal of
+  rejected runtime code.
+- Immutability of committed run files and artifacts.
+
+A change that relaxes any of these needs the owner's explicit decision. Do not
+make it in passing.
+
+## Conventions
+
+- Run `python -m pytest` before proposing a change. Tests use synthetic
+  evidence only; nothing here runs a model, a benchmark workload or an upload.
+- Schemas are versioned. A change that existing evidence would fail is a new
+  schema version, not an edit.
+- `aek noise` and `aek plan` are advisory. They never read or write a manifest's
+  decision and must stay that way.
+- The skill's source is `skills/evidence-first-experiments/SKILL.md`. The copies
+  under `.agents/skills/` and `.codex/skills/` must be byte-identical; a test
+  checks this. Edit the source, then copy.
+- Version numbers in `pyproject.toml`, `src/agent_experiment_kit/__init__.py`
+  and the four plugin and marketplace manifests move together; a test checks
+  this.
+- Record user-visible changes in `CHANGELOG.md`.
+
+## Layout
+
+```
+src/agent_experiment_kit/   the gate, the CLI and the planning arithmetic
+schemas/                    manifest, run and observation contracts
+skills/                     the skill, in the layout shared with ECC
+agents/                     the independent experiment judge
+docs/                       acceptance rule, planning, checkpoint, ECC guide
+templates/                  policy, manifest notes, ledger, beliefs, verdict
+tests/                      behavioral tests on synthetic evidence
+```
