@@ -8,3 +8,5 @@ build/
 /work/
 /outputs/
 
+.coverage
+.coverage.*
