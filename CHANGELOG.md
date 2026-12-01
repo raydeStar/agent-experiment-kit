@@ -1,12 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-01)
+
+Maintenance release. The gate, the decision rule and all three schemas are
+unchanged.
 
 Changed
 
 - The composite action sets up Python with `actions/setup-python` v7.1.0, up
   from v6, still pinned to a commit.
 - The `test` and `dev` extras allow pytest 9.
+
+Removed
+
+- A coverage database committed by mistake. `.coverage` files are now ignored.
 
 ## 0.4.0 (2026-11-27)
 
