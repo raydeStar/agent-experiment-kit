@@ -52,5 +52,8 @@ an incompatible change is a new schema version.
    and the four plugin and marketplace manifests.
 2. Move the changelog entries under the new version.
 3. Merge to `main` with every check green.
-4. Tag the merge commit `vX.Y.Z` and publish a GitHub release from the tag.
+4. Tag the merge commit `vX.Y.Z` and publish a GitHub release from the tag,
+   with the wheel and sdist from `python -m build` attached and their SHA-256
+   hashes in the notes. Publishing the release runs `publish.yml`, which uploads
+   those same two files to PyPI through trusted publishing.
 5. Callers pin the composite action to the release's full commit SHA.

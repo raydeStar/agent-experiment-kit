@@ -1,0 +1,48 @@
+name: Publish to PyPI
+
+# Uploads the wheel and sdist attached to a GitHub release, so PyPI serves the
+# same files, with the same SHA-256 hashes, as the release notes list. Uses
+# PyPI trusted publishing: no API token is stored in the repository.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, for example v0.4.1
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Upload release files to PyPI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/agent-experiment-kit/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download the release files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          mkdir dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern '*.whl' --pattern '*.tar.gz'
+          version="${TAG#v}"
+          ls dist
+          test -f "dist/agent_experiment_kit-${version}-py3-none-any.whl"
+          test -f "dist/agent_experiment_kit-${version}.tar.gz"
+          test "$(ls dist | wc -l)" -eq 2
+          sha256sum dist/*
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
