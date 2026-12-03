@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Added
+
+- The package is on PyPI, from 0.4.1: `pip install agent-experiment-kit`.
+  Publishing a GitHub release uploads its attached wheel and sdist through
+  trusted publishing (`.github/workflows/publish.yml`).
+
 ## 0.4.1 (2026-12-01)
 
 Maintenance release. The gate, the decision rule and all three schemas are

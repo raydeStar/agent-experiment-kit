@@ -21,13 +21,13 @@ anyone, with or without a statistics background.
 
 ## Try it in five minutes
 
-You need Python 3.10 or newer and git. The package is not on PyPI; install it
-from a clone.
+You need Python 3.10 or newer and git. Install the package from PyPI, then
+clone the repository for the quickstart example:
 
 ```
+python -m pip install agent-experiment-kit
 git clone https://github.com/raydeStar/agent-experiment-kit
 cd agent-experiment-kit
-python -m pip install -e .
 python examples/quickstart/run.py
 ```
 
