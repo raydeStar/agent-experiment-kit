@@ -1,5 +1,7 @@
 # agent-experiment-kit
 
+[![PyPI](https://img.shields.io/pypi/v/agent-experiment-kit)](https://pypi.org/project/agent-experiment-kit/)
+
 **Know whether a change to your AI agent actually helped, before you ship it.**
 
 Benchmark scores for agents and models move from run to run. A change that
