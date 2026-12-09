@@ -4,6 +4,8 @@
 
 Added
 
+- The quickstart shows both synthetic verdicts and explains the evidence check printed for each.
+
 - The package is on PyPI, from 0.4.1: `pip install agent-experiment-kit`.
   Publishing a GitHub release uploads its attached wheel and sdist through
   trusted publishing (`.github/workflows/publish.yml`).
