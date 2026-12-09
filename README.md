@@ -31,6 +31,7 @@ python -m pip install agent-experiment-kit
 git clone https://github.com/raydeStar/agent-experiment-kit
 cd agent-experiment-kit
 python examples/quickstart/run.py
+python examples/quickstart/run.py --true-gain 0.02
 ```
 
 The [quickstart](examples/quickstart/README.md) takes one synthetic experiment
@@ -46,8 +47,9 @@ from a noise measurement to a verdict in a few seconds:
 Verdict: benchmark-qualified
 ```
 
-Run it again with `--true-gain 0.02` to watch a real but too-small gain get
-rejected, and its code removed.
+The first command returns `Verdict: benchmark-qualified`. The second returns `Verdict: rejected`: the smaller synthetic gain misses the gate, and the example removes the candidate code. Both records can print `PASS` because the evidence is internally consistent.
+
+To run model workloads and collect observations, see [Local Benchmark Runner](https://github.com/raydeStar/local-benchmark-runner-public).
 
 ## How an experiment runs
 
@@ -174,3 +176,5 @@ Python 3.10 to 3.13 are tested on Linux and Windows.
 - Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 - [AGENTS.md](AGENTS.md) lists what must not weaken when changing the gate.
 - MIT licensed; see [LICENSE](LICENSE).
+
+[From Emberworks](https://github.com/raydeStar)
