@@ -73,6 +73,11 @@ Exploration may compare several variants and chooses what to seal next. It is
 never acceptance evidence, and its best variant becomes one predeclared
 candidate, measured again from the start.
 
+Identical runs also solve different items. Read "items only this variant
+solved", or the combined coverage of several variants, against the same number
+of runs of the unchanged baseline. Only the excess says anything about the
+variants. See `docs/PROJECT_CHECKPOINT.md`.
+
 ## Predeclare before behavior or evidence changes
 
 Before sealing:
@@ -136,8 +141,9 @@ fallback model, a disabled tool, or a degraded evaluator is a different run.
 3. If development passes, rerun the exact unchanged candidate commit on the
    exact same item set. A lucky win whose
    exact repeat fails is rejected.
-4. Only after the repeat passes, run the disjoint frozen holdout once. If its
-   failures influence implementation, mark it consumed and retire that version.
+4. Only after the repeat passes, run the disjoint frozen holdout once. If
+   anything seen in it influences implementation, whether a failure, a success
+   or a trace, mark it consumed and retire that version.
 5. Run product guardrails and relevant focused-to-broad regression suites.
 6. Use oracle controls only diagnostically to separate model ceiling from
    harness limitation. Do not promote the oracle itself as normal runtime.
@@ -185,7 +191,8 @@ separate things; each is a claim of its own.
 After every verdict, and for every version that was never sealed:
 
 1. Add the ledger row: prediction, the smallest gain the test could pass,
-   behavior check, result, outcome, cost, and reopen condition.
+   behavior check, result, outcome, cost, reopen condition, and where the idea
+   came from.
 2. Rewrite the one-page `BELIEFS.md` in place.
 3. When a lesson changes how experiments are run, change the kit and say what
    taught it.

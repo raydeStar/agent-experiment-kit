@@ -39,6 +39,9 @@ tested, and how many cleared the gate?
   the next idea of that class.
 - Compare predictions with results. If ideas given an even chance are accepted
   one time in twenty, the next plan should say so.
+- Split the count by `source`. It is the only record of whether a way of
+  finding ideas has paid for itself here. A handful of rows per source shows a
+  direction, not a rate.
 
 ## 4. Stop-or-switch condition
 
@@ -51,10 +54,35 @@ For example:
 Write it before the results arrive. When it is met, stop and report. Going on
 past it is a new decision by the owner, recorded with its own condition.
 
+## When variants solve different items
+
+Exploration often shows one variant solving items another missed, or several
+variants together covering more than the best one alone. Identical runs do the
+same. In the [case study](CASE_STUDY_NOISY_INSTRUMENT.md), 12 of 23 tasks
+changed outcome across five runs of one unchanged version.
+
+Before reading a difference in which items were solved as a property of the
+variants, compare it with the same number of runs of the unchanged baseline:
+
+1. Take as many baseline runs as there are variants being compared. The runs
+   from the instrument measurement will do. Count the items solved in at least
+   one of them.
+2. Count the items solved by at least one of the variants.
+3. Only the excess of the second count over the first suggests the variants
+   differ in kind. With fewer baseline runs than variants the budgets are not
+   equal and the comparison says nothing.
+
+The same holds for one item. "Only variant B solved it" becomes an observation
+about B when B solves it again and repeated baseline runs do not.
+
+Coverage across runs is a diagnostic. It can suggest a hypothesis worth
+sealing. It is never the sealed metric, and an agent that gets one attempt has
+not earned it.
+
 ## The ledger
 
 One row per candidate version, including versions never sealed. The prediction
-columns are filled before the test and never edited afterwards.
+columns and `source` are filled before the test and never edited afterwards.
 
 | Column | Meaning |
 |---|---|
@@ -64,6 +92,7 @@ columns are filled before the test and never edited afterwards.
 | `result` | Measured paired delta and its lower bound |
 | `outcome` | The sealed verdict, or `not delivered` / `not sealed` / `shelved` |
 | `reopen_if` | The evidence that would justify another version |
+| `source` | Where the idea came from: `failures`, `successes`, `variant-comparison`, `oracle`, `outside` (a paper or another project) or `intuition` |
 
 Separate the idea from the version. An idea is dropped only after a version
 that demonstrably changed behavior showed no effect in a test that could have

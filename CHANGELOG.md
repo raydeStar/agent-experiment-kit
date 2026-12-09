@@ -10,6 +10,22 @@ Added
   Publishing a GitHub release uploads its attached wheel and sdist through
   trusted publishing (`.github/workflows/publish.yml`).
 
+- Project checkpoint: when variants solve different items, compare their
+  combined coverage with the same number of runs of the unchanged baseline
+  before reading it as a difference between the variants. The skill says the
+  same under exploration. Taught by the case study, where 12 of 23 tasks
+  changed outcome between identical runs.
+
+- Ledger: a `source` column, last in the row, recording where each idea came
+  from, so the hit rate can be split by it. Add the column to an existing
+  ledger; earlier rows may leave it empty.
+
+Changed
+
+- Skill and glossary: a holdout is consumed when anything seen in it
+  influences the implementation, a success or a trace as much as a failure.
+  The wording used to name failures only.
+
 ## 0.4.1 (2026-12-01)
 
 Maintenance release. The gate, the decision rule and all three schemas are

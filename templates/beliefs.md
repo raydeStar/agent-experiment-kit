@@ -15,7 +15,7 @@ one phase, and all gated phases, 80 times in 100.
 
 **Where failures come from:** cannot find / cannot fix / out of budget / blocked.
 
-**Hit rate:** N candidates tested, A accepted. By class of idea.
+**Hit rate:** N candidates tested, A accepted. By class of idea and by source.
 
 **Current best:** version, measured score, and the number of runs behind it.
 

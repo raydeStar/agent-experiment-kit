@@ -38,8 +38,8 @@ the confidence bound.
 says what it must achieve.
 
 **Holdout.** An item set kept unseen until the validation phase and used once.
-If its failures influence the implementation, it is consumed and must be
-retired.
+If anything seen in it influences the implementation, whether a failure, a
+success or a trace, it is consumed and must be retired.
 
 **Instrument.** Everything that turns a version into a score: model, runtime,
 evaluator, limits and item set.
