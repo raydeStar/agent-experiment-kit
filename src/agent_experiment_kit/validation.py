@@ -23,6 +23,8 @@ from .core import (
     sha256_file,
     sha256_json,
 )
+from .item_sets import check_items
+from .item_sets import declarations as item_declarations
 
 DEFAULT_POLICY: dict[str, Any] = {
     "allowed_claim_lanes": sorted(LANES),
@@ -200,6 +202,10 @@ def _observation_map(
         guardrails.append(bool(item["guardrails_passed"]))
 
     fingerprint = sha256_json(sorted(identities, key=lambda item: item["item_id"]))
+    try:
+        check_items(manifest["configuration"]["snapshot"], run["phase"], fingerprint)
+    except ContractError as exc:
+        errors.append(f"{run['id']}: {exc}")
     if run["item_set_fingerprint"] != fingerprint:
         errors.append(
             f"{run['id']}: item-set fingerprint does not match raw observations"
@@ -345,6 +351,10 @@ def validate_manifest(
         return errors
     root = repository_root or manifest_path.parents[2]
     active_policy = policy or load_policy(root)
+    try:
+        item_declarations(manifest["configuration"]["snapshot"])
+    except ContractError as exc:
+        errors.append(str(exc))
 
     expected_digest = manifest_digest(manifest)
     actual_digest = manifest["preregistration"]["digest"]

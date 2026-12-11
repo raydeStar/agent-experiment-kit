@@ -1,0 +1,92 @@
+{
+  "objective": "Increase completed tasks on the public ten-task panel",
+  "unit": "tasks",
+  "target": 2,
+  "elapsed_minutes": 4,
+  "probes": [
+    {
+      "idea": "wait",
+      "status": "disproved",
+      "source": "traces.md",
+      "minutes": 1,
+      "result": "Zero failures exhausted the deadline."
+    }
+  ],
+  "ideas": [
+    {
+      "id": "retry",
+      "mechanism": "Retry one transient read",
+      "method": "bottleneck",
+      "track": "evidence",
+      "gain": [
+        0,
+        2,
+        3
+      ],
+      "ceiling": 3,
+      "probability": 0.7,
+      "basis": "Two of three misses resumed after an identical read in an eligible replay.",
+      "risk": "low",
+      "evidence": [
+        "traces.md"
+      ],
+      "against": "One miss returned a valid empty page.",
+      "rival": "The source has no usable content.",
+      "probe": "Compare the request identity and the next eligible response for each timeout.",
+      "stop": "Stop if no identical request later succeeded.",
+      "learn": "Separate transient reads from empty pages.",
+      "probe_minutes": 2,
+      "implementation_minutes": 20
+    },
+    {
+      "id": "wait",
+      "mechanism": "Relax the deadline",
+      "method": "failure",
+      "track": "evidence",
+      "gain": [
+        0,
+        1,
+        2
+      ],
+      "ceiling": 3,
+      "probability": 0.3,
+      "basis": "Two reads timed out locally.",
+      "risk": "low",
+      "evidence": [
+        "traces.md"
+      ],
+      "against": "Both had global time remaining.",
+      "rival": "The read fails independently of the deadline.",
+      "probe": "Count failures at the global deadline.",
+      "stop": "Stop if all had time left.",
+      "learn": "Distinguish local from global timeouts.",
+      "probe_minutes": 1,
+      "implementation_minutes": 5
+    },
+    {
+      "id": "cache",
+      "mechanism": "Remove the second remote fetch",
+      "method": "simplification",
+      "track": "exploration",
+      "gain": [
+        -1,
+        1,
+        2
+      ],
+      "ceiling": 3,
+      "probability": 0.4,
+      "basis": "Two timeouts occurred on repeated reads.",
+      "risk": "medium",
+      "evidence": [
+        "traces.md"
+      ],
+      "against": "A repeated request can return changed content.",
+      "rival": "The second fetch refreshes stale data.",
+      "probe": "Check whether request inputs and freshness requirements are identical.",
+      "stop": "Stop at the first required refresh.",
+      "learn": "Identify which reads can safely be shared.",
+      "probe_minutes": 3,
+      "implementation_minutes": 25
+    }
+  ]
+}

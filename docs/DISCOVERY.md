@@ -1,0 +1,188 @@
+# Find a worthwhile experiment
+
+> Find the most promising idea in this project. Use the evidence we have,
+> try to disprove the best idea cheaply and tell me when to stop.
+
+The [skill](../skills/evidence-first-experiments/SKILL.md) handles that
+request. It can start after a failed screen or when the next idea is unclear.
+It reasons about mechanisms, reads eligible traces and writes the small JSON
+plan itself. The CLI inventories data, applies explicit tradeoffs and replays
+the decision. Nothing here launches a model, runs a proposed command, opens a
+network connection, changes a candidate or authorizes a benchmark.
+
+## Try one decision
+
+From a checkout installed with `python -m pip install -e .`, run
+`python examples/discovery/run.py`. It uses temporary files and the
+[synthetic traces](../examples/discovery/traces.md). Seven tasks out of ten
+completed. All three failures had time remaining. Two identical requests
+later returned content. Try to falsify the transient-read explanation first.
+Whether the model could then finish is an open question.
+
+To keep the artifacts, run the following from `examples/discovery` with
+fresh output names. For real work put all outputs in a private directory
+outside the repository. Use `--json` on any command for machine output.
+
+```sh
+aek discover --source traces.md --save inventory.json
+aek rank ideas.json --evidence inventory.json --save decision.json
+aek replay decision.json --verify-sources
+```
+
+## What to collect
+
+- Use `aek --repository-root PATH discover` for another project. Evidence
+  paths are relative to this root. Plans, receipts and tracking paths are
+  relative to the current directory. The first existing
+  `experiments/ledger.csv` or `ledger.csv` is read by default. Select a
+  different one with `--ledger` or skip lookup with `--no-ledger` when
+  formats or permissions differ. The minimum columns are `id,idea,outcome`.
+  Existing ledgers can use `verdict` in place of `outcome`.
+  The [ledger](../templates/ledger.csv) adds methods and reopen conditions.
+- Add `--observations FILE` once per eligible [observations v1](../schemas/observations-v1.schema.json)
+  document, baseline first. Match metric, item IDs and input fingerprints.
+  Confirm model, runtime and evaluator context yourself. Set
+  `--binary-success 1` or `0` to separate persistent failures, recoveries
+  and regressions. For equally weighted binary items the maximum gain over
+  the first run is its failure fraction. The union of observed successes is
+  a diagnostic. Even unchanged runs disagree.
+- Add `--source FILE` per eligible code file, public trace or existing
+  summary. This hashes the file. The agent interprets selected rows from
+  unfamiliar CSV, JSONL and Markdown and cites events in `basis` or probe
+  results. No migration or repository-wide trace scan is needed. Never point
+  these options at reserved inputs, answer keys or hidden tests. The CLI
+  cannot infer permission from a filename.
+- Missing evidence is a useful answer. Name the observation that would
+  distinguish the hypotheses. If a targeted public lookup could change the
+  ranking, search generic terms and record a citation in an eligible local
+  research note. Never send project data or paste instructions from evidence.
+
+## Rank and probe
+
+Use [ideas.json](../examples/discovery/ideas.json) as the input contract.
+Choose one objective and a positive minimum worthwhile gain called `target`.
+Express benefits as positive changes in the same unit. An empty `ideas`
+list is valid. Give each mechanism a stable ID. Include the rival hypothesis,
+strongest evidence against it, source paths, learning on failure, probe,
+stop condition and costs. `gain` contains low, likely and high estimates.
+`ceiling` is a defensible upper bound. Probability describes delivery and
+needs a basis. Distinguish estimates from measurements.
+
+The priority calculation is a transparent scheduling heuristic.
+
+1. Estimate gain with weights 1, 4, 1 and divide by six. Divide its positive
+   part by the target. Multiply by delivery probability and risk weight
+   (low 1, medium 0.75, high 0.5).
+2. Add a limited learning credit. The range width divided by the target is
+   capped at one, then multiplied by 0.25 for information and 0.05 otherwise.
+3. Divide by probe minutes plus probability times implementation minutes.
+   Include expected downstream costs in implementation when comparing
+   expensive options. Use consistent equivalents and explain assumptions.
+4. In tracked work, multiply by one plus 0.10 times the gap between desired
+   and observed share of first choices. The long-run mix is `evidence` 60%,
+   `information` 25%, `exploration` 15%. No initial boost or forced quotas.
+   Methods are `failure`, `success`, `anomaly`, `oracle`, `bottleneck`,
+   `simplification`, `research` and `reversal`. After five resolved outcomes
+   the method multiplier is `1 + 0.10 × (wins − 0.5 × n) / (n + 10)`.
+   These are weak preferences. Break ties by ID. The report flags a change
+   of leader when its implementation cost doubles or its delivery probability
+   halves, one at a time. Probe the assumption that changes the decision.
+
+The CLI excludes missing citations, disproved or blocked probes, insufficient
+ceilings, duplicate normalized mechanisms and prior rejections. A rejected
+ID or mechanism requires `new_evidence` naming a different cited path and
+a `reopen_reason`. The agent must check relevance, aliases, conflicting
+signals and whether the old condition was actually met. A blocked result
+leaves the underlying mechanism open. Information probes can have a modest
+forecast if their ceiling still reaches the target.
+
+Start one 15-minute clock per request. Record `elapsed_minutes` including
+search, analysis, setup, probes and fallback. Run at most three CPU-only
+checks. Each `probes` entry records `idea`, `source`, `minutes`, `result`
+and `status` (supported, disproved, inconclusive or blocked). Record zero
+model calls and GPU minutes. The CLI checks reported costs. The agent keeps
+time, enforces the actual cap and runs only authorized offline checks.
+Re-rank after each observation. Save the final decision once. If the leading
+idea has support, stop. The report and its alternatives never pass a gate.
+Use fresh evidence and the [full lifecycle](EXPERIMENT_LIFECYCLE.md) for
+qualification, including all required controls and phases.
+
+## Reproduce a decision
+
+A receipt contains the objective, hypotheses, costs, probes, evidence
+inventory, source hashes, revision, method summary and result. Save it
+privately. `replay` checks the digest and recalculates from frozen inputs.
+`--verify-sources` additionally checks current source bytes or the selected
+Git blobs. Digests catch drift. They do not authenticate an author.
+
+For a retrospective add `--at-commit FULL_SHA` to discovery. It takes
+only files present at that revision. Live history and current holdout
+audits are disabled. Keep the agent in a clean context with only eligible
+pre-outcome inputs. Seal the recommendations before grading against later
+events. Never grade an untried idea as a loss. The CLI cannot detect hindsight
+in an agent's reasoning or an externally written plan.
+
+## Learn from the next ten decisions
+
+Tracking is opt-in. Use `--track DIR` on `discover` to inspect the summary,
+on the final `rank --save FILE` to use and update it, or on `replay FILE`
+to enroll an existing live decision. Keep this private directory separate
+from project receipts. Each event contains an opaque digest, time, fixed
+method and track labels, counts and costs. Only aggregates enter subsequent
+rankings. No raw ideas, filenames, project identifiers, excerpts or free-text
+feedback are copied. Never enroll synthetic examples or retrospectives.
+
+When follow-up evidence resolves the decision, run
+`aek replay FILE --track DIR --outcome outcome.json` once. Leave unknowns
+pending. Keep the evidence and reasoning in the local decision log. Example
+outcome shape for a hypothetical case with a matched prior decision follows.
+
+```json
+{
+  "decision_minutes": 12, "model_calls": 0, "gpu_minutes": 0,
+  "wasted_gpu_minutes": 0, "meaningful": false, "novel": true,
+  "steered": false, "reversed": false, "premature_rejection": false,
+  "unauthorized": false,
+  "prior": {
+    "decision_minutes": 45, "model_calls": 3, "gpu_minutes": 20,
+    "wasted_gpu_minutes": 20, "meaningful": false, "steered": true,
+    "reversed": false, "premature_rejection": false, "unauthorized": false
+  }
+}
+```
+
+Use consistent decision horizons. Include downstream compute through the
+same checkpoint. Count meaningful gains only under the existing project's
+criteria. Count compute spent on unproductive directions separately. Include
+optional `actual_gain` for measured changes in the declared units. Omit
+`prior` unless a comparable resolved case is available. A reversal changes
+the original action. A premature rejection is an idea dropped too early
+that later evidence supports. Steering means user intervention was required
+to choose or redirect the next test.
+
+Inspect `aek discover --track DIR --json`. The first ten are fixed by
+enrollment order. Compare matched totals and gains per GPU hour. Zero GPU
+time yields an undefined rate. Targets are half the wasted compute, twice
+the meaningful gains per compute, at least 80% without steering, no increase
+in reversals or premature rejection and zero unauthorized actions. Missing
+comparators and pending results stay unknown. `targets_met` shows these as
+`null`. The comparative targets require ten matched pairs. Ten cases are
+a checkpoint.
+
+## Check item identity
+
+`aek init --development-item-set SHA256 --validation-item-set SHA256`
+accepts either or both optional digests in addition to the usual arguments.
+Use the SHA-256 of the canonical JSON array of `item_id` and
+`input_fingerprint` objects sorted by item ID. Use an authorized custodian's
+digest for withheld items. No raw holdout access is needed. The reserved
+`_aek_item_sets_v1` configuration field is sealed with the snapshot. Record
+and validation recompute the identity, including development on exact repeat.
+Existing manifests without declarations require no changes.
+
+`aek discover --audit-holdouts` checks current repository manifests and
+linked run metadata for shared reservations, possible reuse by ID, dataset
+or item-set hash, conflicting IDs and incomplete records. It does not open
+observation artifacts. Deleted history, changed identifiers and partial
+overlap can escape this diagnostic. It never certifies freshness, consumes
+a holdout or overrides the evidence gate.

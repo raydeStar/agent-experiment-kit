@@ -25,6 +25,9 @@ make it in passing.
   schema version, not an edit.
 - `aek noise` and `aek plan` are advisory. They never read or write a manifest's
   decision and must stay that way.
+- Discovery is advisory. Keep private evidence out of shared method history,
+  never load live statistics at a historical cutoff and never treat a probe
+  as qualification evidence.
 - The skill's source is `skills/evidence-first-experiments/SKILL.md`. The copies
   under `.agents/skills/` and `.codex/skills/` must be byte-identical; a test
   checks this. Edit the source, then copy.
