@@ -8,6 +8,10 @@ data, and `--keep` leaves the result on disk to read beside this page.
 
 Terms are defined in the [glossary](GLOSSARY.md).
 
+For an exploratory question, start with the
+[exploration plan](../templates/exploration-plan.md). The procedure below
+applies to qualification. Never use an early count stop inside a sealed phase.
+
 ## The files
 
 ```
@@ -27,7 +31,8 @@ can fail the hash check. Keep that file.
 
 ## Step 1. Measure the noise
 
-Run the unchanged baseline two to five times and compare the runs. See
+Use at least two matching unchanged baseline runs, preferably five.
+Reuse prior diagnostics where applicable. See
 [planning](PLANNING.md).
 
 ```
@@ -41,7 +46,7 @@ as `exp-instrument-20270105`.
 ## Step 2. Plan the test
 
 ```
-aek plan --minimum-delta 0.05 --items 200 --difference-sd 0.69 --expected-gain 0.25
+aek plan --minimum-delta 0.05 --items 200 --flip-rate 0.5 --expected-gain 0.25
 ```
 
 Take the sample size from the plan. If the predicted gain passes less than
@@ -59,7 +64,7 @@ aek --repository-root . init \
   --id exp-verifier-v1 \
   --claim-scope benchmark-uplift \
   --lane harness-capability \
-  --hypothesis "A bounded read-back verifier improves strict completion by 0.10." \
+  --hypothesis "A bounded read-back verifier improves strict completion by 0.25." \
   --mechanism bounded-read-back \
   --baseline-sha <full 40-character commit SHA of the baseline> \
   --branch experiment/verifier-v1 \
@@ -67,7 +72,7 @@ aek --repository-root . init \
   --configuration-file experiment-configuration.json \
   --development-slice public-dev-v1 \
   --metric strict-completion \
-  --minimum-delta 0.10 \
+  --minimum-delta 0.05 \
   --minimum-sample-size 200 \
   --control unchanged-harness \
   --holdout-id opaque-cert-v1 \
@@ -145,8 +150,16 @@ correction is a new run with a new id.
 After each phase, look at the result before going on:
 
 ```
-aek --repository-root . compare --id exp-verifier-v1
+aek --repository-root . compare --id exp-verifier-v1 --require-pass development
 ```
+
+Advance only if that command exits 0. After the repeat, require
+`--require-pass exact-repeat` before spending the holdout. After validation
+require `--require-pass validation`. A missing, incomplete or failed phase
+through the requested one returns 1, preserving the JSON report for valid
+evidence. Plain `compare` returning 0 means only that the report is valid.
+Also check holdout availability, the budget and the registered order.
+No comparison replaces the product check or the final verdict.
 
 Run the phases in this order.
 
@@ -239,7 +252,7 @@ computes it; the definition is here for anyone writing run files another way.
 
 - `--repository-root` goes before the command: `aek --repository-root . validate`.
 - `python -m agent_experiment_kit` is the same as `aek`.
-- Exit codes: 0 for success, 1 when evidence fails validation, 2 for a usage
+- Exit codes: 0 for success, 1 for invalid evidence or an unmet required phase, 2 for a usage
   error or input the kit cannot read.
 - `--git-provenance` needs full history. In CI, check out with `fetch-depth: 0`.
 - If a run breaks for reasons unrelated to the candidate, do not replace it.

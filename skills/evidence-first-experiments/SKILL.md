@@ -1,6 +1,6 @@
 ---
 name: evidence-first-experiments
-description: Plan, run, judge, promote, or reject agent and model experiments using noise measurement, sample-size planning, immutable preregistration, paired controls with a confidence bound, exact repeats, disjoint holdouts, lane-scoped claims, preserved evidence, and mandatory rejected-code cleanup. Use for benchmark optimization, model comparisons, prompt or routing trials, tool-harness changes, product-quality experiments, latency or resource tradeoffs, and CI evidence gates.
+description: Choose the cheapest informative check for a proposed model, agent, prompt or harness change. Plan bounded probes, compare noisy scores, and qualify or reject experiments with the Agent Experiment Kit CLI and CI evidence gate.
 license: MIT
 metadata:
   origin: agent-experiment-kit
@@ -15,43 +15,67 @@ parts that can be checked mechanically.
 
 ## When to Activate
 
-- A change to an agent, model, prompt, tool harness or routing rule is meant to
-  improve a measured score.
-- Someone asks whether a measured gain is real, or asks to iterate until a
-  benchmark improves.
-- Another loop has produced a candidate that someone wants to promote. Search
-  loops explore; this skill decides.
-- A pull request touches a protected runtime path and needs an accepted
-  experiment.
+- Diagnose a proposed change, compare models, or decide which test to buy next.
+- Judge a measured gain, promote a candidate, or review protected runtime paths.
 
-For analysis-only requests, stop before editing behavior or running an
-experiment.
+Read AGENTS.md, project policy and the current decision first. For analysis
+only, stop before edits or live work. Check relevant prior attempts, baseline,
+configuration and available evidence. Respect existing authorizations and
+stop conditions. Never inspect hidden answers or weaken the evaluator.
 
-## Establish the local contract
+## Start with the decision
 
-1. Read the repository's `AGENTS.md` and experiment policy completely.
-2. Inspect the worktree, branch, baseline commit, current runtime, and existing
-   evidence before proposing a mechanism.
-3. Identify any consumed, public, or contaminated evaluation sets. They may be
-   useful for diagnosis, but they are not fresh benchmark-qualification evidence.
-4. Do not start a run while relevant infrastructure, configuration identity, or
-   the baseline is unknown.
+1. **Discovery.** What would change your next action? If all answers lead
+   to the same step, skip the test. Check existing failures, traces and
+   reopen conditions. Bound the opportunity using the fraction of items the
+   change could affect and their score caps. An observed best is an estimate.
+2. **Probe.** For a reversible check on public or already-consumed inputs,
+   use `templates/exploration-plan.md`. Prefer offline replay. Record the
+   observable, eligible inputs, spend limit and stop/advance rules before
+   testing. Skip calibration and manifests for a behavior question.
+3. **Compare scores.** Use matching calibration and a prediction before
+   judging an outcome. A search can choose among variants. Its best result
+   never counts toward acceptance. Freeze one candidate and measure again
+   from scratch with fresh evidence when qualifying it.
 
-## Measure the instrument and check the project
+Honor requests for complete data. Never use a probe to bypass a protected
+change, release, holdout or promotion requirement.
 
-Do this before the first candidate, and again whenever the model, runtime,
-evaluator, limits, or item set change. See `docs/PLANNING.md` and
-`docs/PROJECT_CHECKPOINT.md`. `docs/EXPERIMENT_LIFECYCLE.md` has every
-command, file and rule in order.
+## Check behavior before buying a score test
 
-1. Run the unchanged baseline against itself, at least twice and preferably
-   five times, and summarize it with `aek noise`. Record how far identical runs
-   disagree. Every later result is read against that.
-2. Write the project checkpoint: the ceiling for this model and these limits,
-   where failures come from, the hit rate so far, and one dated, numeric
-   stop-or-switch condition.
-3. If the stop-or-switch condition is met, stop and report. Do not manufacture
-   another candidate to avoid stopping.
+A scripted check can verify plumbing. To check delivery, identify a trace
+event and threshold and use eligible episodes on the actual target model,
+typically three to five. Verify the configuration actually used. A fallback
+model, disabled tool or broken evaluator changes the measurement.
+
+For a fixed-count exploratory screen, predeclare a stop if successes plus
+remaining opportunities fall below the requirement. For four of five,
+two misses already settle it. `aek screen --total 5 --required 4 --completed 2
+--successes 0` reports `unreachable`. Equality is still reachable. A met
+count clears only that prerequisite. Keep controls and mark unrun items.
+Never truncate a sealed phase. Record failed delivery as `not delivered`,
+a budget stop with an open question as `inconclusive`, and infrastructure
+failure separately. Skip a behavior check for a config-only change with
+nothing to observe and say why.
+
+## Measure the instrument before judging scores
+
+See `docs/PLANNING.md` and `docs/PROJECT_CHECKPOINT.md`. For complete
+qualification steps see `docs/EXPERIMENT_LIFECYCLE.md`.
+
+1. Reuse diagnostics only for matching model, runtime, evaluator, limits,
+   environment and items. Fill gaps to at least two unchanged runs,
+   preferably five. Use `aek noise`. For binary outcomes supply the flip
+   rate and expected gain to `aek plan`. Count item evaluations and price
+   both the first decision and full validation before spending.
+2. When a proxy judges scores, check it against a known gain and a known
+   null. Calibrate the exact duration and setup. Repeat to estimate spread.
+   Use an uncalibrated proxy for behavior only. Do not rank or eliminate
+   candidates on its scores.
+3. Compare coverage of several variants with the same number of unchanged
+   runs. Even identical versions solve different items.
+4. Check ceiling, failure causes, hit rate and the dated numeric stop rule.
+   Stop when it is met. Keep the current decision on one page.
 
 ## Declare exactly one primary lane
 
@@ -64,19 +88,6 @@ command, file and rule in order.
 
 Never translate a gain from one lane into a claim about another. Record the
 other lanes as guardrails or run separate experiments.
-
-## Explore cheaply, accept strictly
-
-Cheap, reversible development runs on public or already-consumed items need
-only the five-line exploration plan in `templates/exploration-plan.md`.
-Exploration may compare several variants and chooses what to seal next. It is
-never acceptance evidence, and its best variant becomes one predeclared
-candidate, measured again from the start.
-
-Identical runs also solve different items. Read "items only this variant
-solved", or the combined coverage of several variants, against the same number
-of runs of the unchanged baseline. Only the excess says anything about the
-variants. See `docs/PROJECT_CHECKPOINT.md`.
 
 ## Predeclare before behavior or evidence changes
 
@@ -116,22 +127,12 @@ candidate, wearing the old candidate's hat.
 The party that builds the candidate does not edit the acceptance: not the
 evaluator, the item set, the thresholds, or the guardrails.
 
-## Check the behavior before the outcome
-
-A candidate that changes what the agent is asked to do must first show that the
-agent does it.
-
-1. Name what in the trace shows the new behavior and the rate that counts as
-   delivered.
-2. Run three to five episodes on the target model. A scripted stand-in tests
-   the plumbing, not the behavior.
-3. Below the rate, do not seal. Record the version as not delivered; the idea
-   stays open.
-
-Record the configuration each run actually achieved, not the one requested. A
-fallback model, a disabled tool, or a degraded evaluator is a different run.
-
 ## Run the gates in order
+
+For automation use `aek compare --id ID --require-pass PHASE` after each
+paired phase. Advance only on exit 0 from this explicit check. Plain
+`compare` can succeed with a failed phase. Check the holdout is still
+unconsumed before using it.
 
 1. Run paired baseline and candidate arms on the declared development slice.
 2. Preserve per-item values and input fingerprints in the observations schema,
@@ -163,9 +164,8 @@ internals while optimizing. Do not weaken the evaluator.
 
 Run `aek compare`, then `aek finalize`. Promotion requires the predeclared lower
 confidence bound—not only the point estimate—to clear the minimum delta in
-development,
-exact-repeat, disjoint-validation, and product-guardrail evidence, and its claim
-lane must match the declared lane.
+development, exact repeat and disjoint validation. The separate product
+guardrail must pass and the claim must match the declared lane.
 
 For rejection:
 
@@ -188,14 +188,12 @@ separate things; each is a claim of its own.
 
 ## Keep score
 
-After every verdict, and for every version that was never sealed:
-
-1. Add the ledger row: prediction, the smallest gain the test could pass,
-   behavior check, result, outcome, cost, reopen condition, and where the idea
-   came from.
-2. Rewrite the one-page `BELIEFS.md` in place.
-3. When a lesson changes how experiments are run, change the kit and say what
-   taught it.
+Log a probe in one line with the action, evidence link, elapsed minutes,
+calls, GPU minutes where used, and what would reopen it. For scored versions
+include source, forecast, detectable gain, observed delivery and outcome.
+Track reversals with a linked entry. Refresh the single current brief at
+checkpoints or when a decision changes. Keep superseded instructions in the
+history. Record lessons that change the workflow with their evidence.
 
 ## Anti-Patterns
 

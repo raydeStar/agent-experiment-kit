@@ -124,6 +124,52 @@ def test_record_writes_run_files_the_gate_accepts(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("dev_gain", "repeat_gain", "expected"),
+    [(1, 1, 0), (1, None, 1), (1, 0, 1), (0, 1, 1), (None, None, 1)],
+)
+def test_compare_only_advances_through_complete_passing_phases(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    dev_gain: int | None,
+    repeat_gain: int | None,
+    expected: int,
+) -> None:
+    from agent_experiment_kit import validation
+
+    assert main(init_args(tmp_path)) == 0
+    for phase, gain in (("development", dev_gain), ("exact-repeat", repeat_gain)):
+        if gain is None:
+            continue
+        for arm, value in (("baseline", 0), ("candidate", gain)):
+            name = f"{phase}-{arm}"
+            path = write_observations(tmp_path, name, [value] * 20)
+            record = record_args(tmp_path, name, arm, path)
+            record[record.index("development")] = phase
+            assert main(record) == 0
+
+    capsys.readouterr()
+    args = ["--repository-root", str(tmp_path), "compare", "--id", EXPERIMENT]
+    assert main(args) == 0
+    plain = json.loads(capsys.readouterr().out)
+    calls = []
+    original = validation.analyze_phases
+
+    def counted(*params):
+        calls.append(1)
+        return original(*params)
+
+    monkeypatch.setattr(validation, "analyze_phases", counted)
+    assert main([*args, "--require-pass", "exact-repeat"]) == expected
+    streams = capsys.readouterr()
+    assert json.loads(streams.out) == plain
+    assert ("STOP" in streams.err) == bool(expected)
+    assert len(calls) == 1
+    assert main([*args, "--require-pass", "development"]) == (0 if dev_gain else 1)
+    assert main([*args, "--require-pass", "validation"]) == 1
+
+
 def test_validation_runs_default_to_the_sealed_holdout(tmp_path: Path) -> None:
     assert main(init_args(tmp_path)) == 0
     observations = write_observations(tmp_path, "validation-baseline", [1.0] * 20)

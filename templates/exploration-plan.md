@@ -1,12 +1,19 @@
-# Exploration plan: {{ short-name }}
+# Exploration plan
 
-For a cheap, reversible development run on public or already-consumed items.
-Exploration chooses what to seal next. It is never acceptance evidence.
+Use an existing log or these five lines for a reversible probe on public or
+already-consumed inputs. Fill the first four before spending. Record one
+result per version. An exploratory result never qualifies a candidate.
 
-- **Hypothesis:** one falsifiable sentence about one mechanism.
-- **Prediction:** expected gain {{ gain }} with probability {{ probability }}.
-- **Behavior check:** {{ observable }} in at least {{ minimum }} of
-  {{ episodes }} episodes on the target model. Result: {{ result }}.
-- **Test:** {{ items }} paired items; `aek plan` says the smallest true gain
-  that passes one phase 80 times in 100 is {{ smallest_passable_gain }}.
-- **Next step if it looks real:** seal it with `aek init` and run the gates.
+- **Decision** — {{ hypothesis }}. Advance to {{ next action }} if it holds.
+- **Cheapest check** — {{ prior evidence or replay }}, {{ eligible inputs }} and {{ observable }}.
+- **Budget** — up to {{ minutes }} and {{ calls }}. Keep {{ required controls }}.
+- **Rule** — advance if {{ threshold }}, stop if {{ condition }}, reopen if {{ new evidence }}.
+- **Result** — {{ action and evidence link }}, {{ elapsed minutes, calls and GPU minutes }}, {{ unrun items }}.
+
+For example, require delivery in four of five eligible episodes. After two
+misses at most three can succeed. Stop optional attempts and log `not delivered`.
+If time runs out with the threshold still reachable, log `inconclusive`.
+An infrastructure error is not a miss. Keep any required harm check.
+
+For a score comparison, also record the prediction and use
+[planning](../docs/PLANNING.md). For promotion, start a fresh sealed experiment.

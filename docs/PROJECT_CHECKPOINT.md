@@ -3,12 +3,21 @@
 The gate judges one candidate at a time. The checkpoint asks what the gate
 cannot: is this project still worth candidates at all?
 
-Run it before the first experiment, then every two weeks or after every five
+Run it before the first score comparison, then every two weeks or after five
 rejected or unsealed candidates, whichever comes first. Write the answers down
 before looking at any new result, in a one-page `BELIEFS.md`
 ([template](../templates/beliefs.md)).
 
+Use one current brief. Refresh it when the decision changes or a checkpoint
+is due. Keep superseded instructions in history. A cheap behavior probe
+can use a single line in the existing log.
+
 ## 1. Ceiling
+
+First bound the contribution of the proposed change. If it can help only
+one of six equally weighted items capped at one unit each, and nothing
+else moves, the maximum gain is 1/6. A 0.23 target would require broader
+reach. Seeing gains on just one item so far is weaker than proving that cap.
 
 What could the best possible change score with this model and these limits?
 
@@ -18,8 +27,8 @@ What could the best possible change score with this model and these limits?
 - Count the items never solved by any version in any run.
 - State the headroom in the metric's units: ceiling minus baseline.
 
-If the headroom is smaller than the smallest gain `aek plan` says the test can
-pass, work in this lane cannot be accepted here. Change the lever or the goal.
+If the headroom is smaller than the gain `aek plan` can reliably detect,
+consider a larger panel or a different mechanism before spending.
 
 ## 2. Where failures come from
 
@@ -93,6 +102,15 @@ columns and `source` are filled before the test and never edited afterwards.
 | `outcome` | The sealed verdict, or `not delivered` / `not sealed` / `shelved` |
 | `reopen_if` | The evidence that would justify another version |
 | `source` | Where the idea came from: `failures`, `successes`, `variant-comparison`, `oracle`, `outside` (a paper or another project) or `intuition` |
+| `cost`, `evidence` | Actual spend with units, and a link to the result |
+| `decision_minutes`, `model_calls`, `gpu_minutes` | Elapsed time to an actionable answer and resources used |
+| `revises` | ID of a prior decision that later evidence reversed |
+
+Append the new columns to an existing ledger if useful. Leave unknown
+amounts blank and reserve zero for measured zero. A behavior-only probe can
+leave the score columns empty. Compare median time and total spend per
+decision within each type of question. Check reversals alongside speed.
+Keep follow-up evidence in a linked row.
 
 Separate the idea from the version. An idea is dropped only after a version
 that demonstrably changed behavior showed no effect in a test that could have

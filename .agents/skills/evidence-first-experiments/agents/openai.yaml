@@ -1,4 +1,4 @@
 interface:
   display_name: "Evidence-First Experiments"
-  short_description: "Plan, seal and judge experiments that can see their own noise"
-  default_prompt: "Use $evidence-first-experiments to plan and judge one experiment."
+  short_description: "Choose a cheap probe and qualify gains with evidence"
+  default_prompt: "Use $evidence-first-experiments to find the cheapest informative check before testing a score claim."
