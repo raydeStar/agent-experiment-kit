@@ -389,15 +389,13 @@ def command_screen(args: argparse.Namespace) -> int:
     result = count_screen(args.total, args.required, args.completed, args.successes)
     lines = [
         (
-            f"{result['status']} — at most {result['maximum']} of {args.total} successes "
+            f"{result['status']} | at most {result['maximum']} of {args.total} successes "
             f"with {result['remaining']} left and {args.required} required."
         ),
         "Exploration only. Keep required controls and finish sealed phases.",
     ]
     if result["status"] == "unreachable":
-        lines.append(
-            "The arithmetic has called time. Stop optional attempts for this decision."
-        )
+        lines.append("The arithmetic has called time. Honor the predeclared stop rule.")
     _emit(result, lines, args.json)
     return 0
 

@@ -347,7 +347,9 @@ def test_screen_is_advisory_and_rejects_inconsistent_counts(
     result = json.loads(capsys.readouterr().out)
     assert result["status"] == "unreachable" and result["maximum"] == 3
     assert main([*args, "1"]) == 0
-    assert capsys.readouterr().out.startswith("reachable")
+    output = capsys.readouterr().out
+    assert output.startswith("reachable")
+    assert output.isascii()  # Native Windows pipes may use different code pages.
     assert main([*args, "3"]) == 2
     assert not list(tmp_path.iterdir())
     for counts in [
