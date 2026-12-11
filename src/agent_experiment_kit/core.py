@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 from copy import deepcopy
@@ -118,9 +119,14 @@ def manifest_digest(manifest: dict[str, Any]) -> str:
 
 
 def run_git(repository: Path, *args: str) -> str:
+    # A replacement object or a local graft must never supply the family tree.
+    environment = dict(os.environ)
+    environment.update(GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull)
+    environment.pop("GIT_SHALLOW_FILE", None)
     completed = subprocess.run(
         ["git", *args],
         cwd=repository,
+        env=environment,
         capture_output=True,
         check=False,
         # git writes paths as UTF-8 whatever the platform's default encoding is.
@@ -143,6 +149,7 @@ def added_in_commit(repository: Path, path: Path) -> str:
     relative = path.resolve().relative_to(repository.resolve()).as_posix()
     output = run_git(
         repository,
+        "--literal-pathspecs",
         "log",
         "--full-history",
         "--diff-filter=A",
