@@ -20,6 +20,8 @@ from .core import (
     utc_now,
     write_json,
 )
+from .discovery import add_discovery_commands
+from .item_sets import KEY, check_items, declarations
 from .planning import (
     count_screen,
     observation_noise,
@@ -70,6 +72,21 @@ def command_init(args: argparse.Namespace) -> int:
     if path.exists():
         raise ContractError(f"experiment already exists: {path}")
     configuration_snapshot = load_json(Path(args.configuration_file).resolve())
+    declared = {
+        phase: digest
+        for phase, digest in (
+            ("development", args.development_item_set),
+            ("validation", args.validation_item_set),
+        )
+        if digest is not None
+    }
+    if declared:
+        if KEY in configuration_snapshot:
+            raise ContractError(
+                "declare item sets in the configuration or via flags only"
+            )
+        configuration_snapshot[KEY] = declared
+    declarations(configuration_snapshot)
     if args.sealed_at:
         parse_time(args.sealed_at)
     if args.claim_scope == "benchmark-uplift" and args.minimum_delta <= 0:
@@ -199,6 +216,7 @@ def command_record(args: argparse.Namespace) -> int:
     )
     values = [float(row["value"]) for row in rows]
     item_set_fingerprint = sha256_json(identities)
+    check_items(manifest["configuration"]["snapshot"], args.phase, item_set_fingerprint)
     holdout = manifest["evaluation"]["holdout"]
     if args.phase == "validation":
         dataset_id = args.dataset_id or holdout["id"]
@@ -583,6 +601,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     init.add_argument("--id", required=True, help="experiment id, exp-<name>")
     init.add_argument(
+        "--development-item-set",
+        help="expected development and exact repeat item-set SHA-256",
+    )
+    init.add_argument(
+        "--validation-item-set", help="expected validation item-set SHA-256"
+    )
+    init.add_argument(
         "--claim-scope",
         choices=["benchmark-uplift", "contract-hardening"],
         required=True,
@@ -810,6 +835,7 @@ def build_parser() -> argparse.ArgumentParser:
     planner.add_argument("--target", type=float, default=0.8)
     planner.add_argument("--json", action="store_true")
     planner.set_defaults(func=command_plan)
+    add_discovery_commands(subparsers)
     return parser
 
 

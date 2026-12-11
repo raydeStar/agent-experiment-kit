@@ -120,6 +120,11 @@ def manifest_digest(manifest: dict[str, Any]) -> str:
 
 
 def run_git(repository: Path, *args: str) -> str:
+    # Git paths are UTF-8 regardless of the platform default.
+    return git_bytes(repository, *args).decode("utf-8", errors="replace").strip()
+
+
+def git_bytes(repository: Path, *args: str) -> bytes:
     # A replacement object or a local graft must never supply the family tree.
     environment = dict(os.environ)
     environment.update(GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull)
@@ -130,14 +135,13 @@ def run_git(repository: Path, *args: str) -> str:
         env=environment,
         capture_output=True,
         check=False,
-        # git writes paths as UTF-8 whatever the platform's default encoding is.
-        encoding="utf-8",
-        errors="replace",
     )
     if completed.returncode:
-        detail = completed.stderr.strip() or completed.stdout.strip()
+        detail = (completed.stderr.strip() or completed.stdout.strip()).decode(
+            "utf-8", errors="replace"
+        )
         raise ContractError(f"git {' '.join(args)} failed: {detail}")
-    return completed.stdout.strip()
+    return completed.stdout
 
 
 def added_in_commit(repository: Path, path: Path) -> str:

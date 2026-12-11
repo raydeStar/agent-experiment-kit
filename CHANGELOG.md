@@ -4,6 +4,13 @@
 
 Added
 
+- Discovery in the experiment skill and three advisory commands. Inventory
+  public evidence, prioritize competing mechanisms under a shared probe
+  budget and reproduce a saved decision. A local method history tracks
+  outcomes and matched costs. Try the [offline example](docs/DISCOVERY.md).
+- Optional item-set commitments at initialization and a repository-wide
+  holdout metadata audit. Existing experiments need no migration.
+
 - `aek screen` checks a fixed success count for a bounded exploratory probe.
   Required controls and complete sealed phases remain mandatory.
 - `aek compare --require-pass PHASE` returns 1 if any paired phase through

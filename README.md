@@ -21,6 +21,20 @@ judges the evidence your runs produce.
 The ideas behind it are in [seven principles](PRINCIPLES.md), written for
 anyone, with or without a statistics background.
 
+## Find a worthwhile idea first
+
+Ask the [skill](skills/evidence-first-experiments/SKILL.md) to find the most
+promising change and try to disprove it cheaply. No shortlist is required.
+It looks for differences between failures and unexpected successes, checks
+prior rejections and runs up to three offline probes in 15 minutes total.
+It can recommend stopping.
+
+With the current checkout installed, try `python examples/discovery/run.py`.
+In this [synthetic example](examples/discovery/ideas.json), every failed
+task had time left. Raising the deadline loses to investigating transient
+reads. [Discovery and replay](docs/DISCOVERY.md) explains how to use
+`aek discover`, `aek rank` and `aek replay` on your own evidence.
+
 ## Decide whether to spend another run
 
 Start with what could change your next action. Look at saved failures and
