@@ -11,6 +11,7 @@ from agent_experiment_kit.cli import main
 from agent_experiment_kit.core import ContractError
 from agent_experiment_kit.planning import (
     chi2_quantile,
+    count_screen,
     difference_sd_from_flip_rate,
     observation_noise,
     plan,
@@ -258,11 +259,108 @@ def test_noise_command_reports_scores_and_observations(
     assert main(arguments) == 0
     text = capsys.readouterr().out
     assert "Run-to-run spread" in text
-    assert "aek plan --difference-sd 0.707" in text
+    assert "aek plan --flip-rate 0.5 --expected-gain" in text
+    assert "aek plan --difference-sd" not in text
     assert main([*arguments, "--json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["scores"]["runs_needed"] >= 1
     assert report["observations"]["flip_rate"] == pytest.approx(0.5)
+    assert report["observations"]["binary_values"] is True
+
+
+def test_binary_forecast_depends_on_gain_and_uses_null_spread_for_false_pass() -> None:
+    forecast = plan(0.04, 0.95, 100, flip_rate=0.01, expected_gain=0.10)
+    assert forecast["difference_sd"] == pytest.approx(math.sqrt(0.099))
+    assert forecast["all_phases_pass"] == pytest.approx(0.22, abs=0.001)
+    assert forecast["items_needed_all_phases"] == 266
+    assert forecast["development_evaluations"] == 200
+    assert forecast["full_evaluations"] == 600
+    null = plan(0.04, 0.95, 100, 0.1, expected_gain=0.0)
+    assert forecast["false_pass_if_no_gain"] == null["phase_pass"]
+    for key, chance in (("one_phase", "phase_pass"), ("all_phases", "all_phases_pass")):
+        threshold = forecast[f"smallest_gain_{key}"]
+        at_threshold = plan(0.04, 0.95, 100, flip_rate=0.01, expected_gain=threshold)
+        assert at_threshold[chance] == pytest.approx(0.8)
+        assert at_threshold[f"smallest_gain_{key}"] == threshold
+
+
+def test_steady_binary_and_continuous_metrics_give_distinct_advice(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = [tmp_path / "a.json", tmp_path / "b.json"]
+    for path in paths:
+        path.write_text(json.dumps(observations(path.stem, [0, 1])), encoding="utf-8")
+    args = ["noise", "--observations", *map(str, paths)]
+    assert main(args) == 0
+    assert "--flip-rate 0 --expected-gain" in capsys.readouterr().out
+    forecast = plan(0.02, 0.95, 100, flip_rate=0, expected_gain=0.1)
+    assert forecast["difference_sd"] == pytest.approx(0.3)
+    assert forecast["false_pass_if_no_gain"] == 0.0
+    paths[1].write_text(json.dumps(observations("b", [0.5, 1])), encoding="utf-8")
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert "--difference-sd" in text and "--flip-rate" not in text
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("nan")])
+def test_plan_refuses_nonfinite_inputs(bad: float) -> None:
+    with pytest.raises(ContractError):
+        plan(0.05, 0.95, 100, bad)
+    with pytest.raises(ContractError):
+        plan(0.05, 0.95, 100, flip_rate=0.1, expected_gain=bad)
+
+
+def test_screen_matches_every_possible_completion_for_small_panels() -> None:
+    for total in range(1, 9):
+        for required in range(1, total + 1):
+            for completed in range(total + 1):
+                for successes in range(completed + 1):
+                    result = count_screen(total, required, completed, successes)
+                    outcomes = {
+                        successes + extra >= required
+                        for extra in range(total - completed + 1)
+                    }
+                    if outcomes == {False}:
+                        assert result["status"] == "unreachable"
+                    elif outcomes == {True}:
+                        assert result["status"] == "met"
+                    else:
+                        assert result["status"] == "reachable"
+
+
+def test_screen_is_advisory_and_rejects_inconsistent_counts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = [
+        "--repository-root",
+        str(tmp_path),
+        "screen",
+        "--total",
+        "5",
+        "--required",
+        "4",
+        "--completed",
+        "2",
+        "--successes",
+    ]
+    assert main([*args, "0", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "unreachable" and result["maximum"] == 3
+    assert main([*args, "1"]) == 0
+    output = capsys.readouterr().out
+    assert output.startswith("reachable")
+    assert output.isascii()  # Native Windows pipes may use different code pages.
+    assert main([*args, "3"]) == 2
+    assert not list(tmp_path.iterdir())
+    for counts in [
+        (0, 1, 0, 0),
+        (3, 0, 0, 0),
+        (3, 4, 0, 0),
+        (3, 1, 4, 1),
+        (3, 1, 2, -1),
+    ]:
+        with pytest.raises(ContractError):
+            count_screen(*counts)
 
 
 def test_noise_command_rejects_missing_or_malformed_input(

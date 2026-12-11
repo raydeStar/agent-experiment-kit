@@ -4,6 +4,17 @@
 
 Added
 
+- `aek screen` checks a fixed success count for a bounded exploratory probe.
+  Required controls and complete sealed phases remain mandatory.
+- `aek compare --require-pass PHASE` returns 1 if any paired phase through
+  that point has failed or is incomplete. Plain comparison still reports
+  valid evidence with exit 0. Validation and reporting now share one analysis.
+- The skill starts with the decision, prior evidence and a bounded probe.
+  The exploration template names a stop and a budget. Optional ledger
+  columns track cost to a decision, evidence and reversals.
+- [Proxy calibration](docs/CASE_STUDY_PROXY_CALIBRATION.md) includes four
+  repeated comparisons at five durations and an unresolved second case.
+
 - `agent_experiment_kit.provenance.verify_frozen_file` checks original file
   bytes and commit order for evaluators that use their own evidence format.
   Git checks ignore local object replacements and graft overrides.
@@ -20,11 +31,18 @@ Added
   same under exploration. Taught by the case study, where 12 of 23 tasks
   changed outcome between identical runs.
 
-- Ledger: a `source` column, last in the row, recording where each idea came
+- Ledger: a `source` column recording where each idea came
   from, so the hit rate can be split by it. Add the column to an existing
   ledger; earlier rows may leave it empty.
 
 Changed
+
+- `aek noise` flags binary observations and recommends gain-aware flip-rate
+  planning. `aek plan` estimates item costs and recalculates binary spread
+  for the null and detectable gains. Forecasts remain advisory. The
+  acceptance rule and evidence schemas are unchanged.
+- The quickstart uses the pass/fail model and labels its synthetic example
+  of an underpowered run. The project version on main is 0.5.0.
 
 - Skill and glossary: a holdout is consumed when anything seen in it
   influences the implementation, a success or a trace as much as a failure.

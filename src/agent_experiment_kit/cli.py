@@ -9,6 +9,7 @@ from typing import Any
 
 from . import __version__
 from .core import (
+    PAIRED_PHASES,
     ContractError,
     load_json,
     manifest_digest,
@@ -20,20 +21,17 @@ from .core import (
     write_json,
 )
 from .planning import (
-    difference_sd_from_flip_rate,
+    count_screen,
     observation_noise,
     plan,
     runs_needed,
     score_spread,
 )
 from .validation import (
-    _observation_map,
     accepted_runtime_frontier,
-    analyze_phases,
     frontier_candidates,
     load_policy,
     load_policy_at,
-    load_runs,
     validate_changed_runtime,
     validate_manifest,
     validate_schema,
@@ -327,32 +325,13 @@ def command_validate(args: argparse.Namespace) -> int:
 def command_compare(args: argparse.Namespace) -> int:
     root = Path(args.repository_root).resolve()
     path = _manifest_path(root, args.id)
-    manifest = load_json(path)
-    entries = load_runs(path, manifest)
-    runs = [run for _, run in entries]
-    observations = {}
-    errors = validate_manifest(path, repository_root=root)
-    for _, run in entries:
-        if run.get("id"):
-            observations[run["id"]], artifact_errors = _observation_map(
-                manifest, path.parent, run
-            )
-            errors.extend(artifact_errors)
+    # Validation already paid for the bootstrap. Don't buy the same ticket twice.
+    report: dict[str, Any] = {}
+    errors = validate_manifest(path, repository_root=root, comparison=report)
     if errors:
         for error in sorted(set(errors)):
             print(f"ERROR {error}", file=sys.stderr)
         return 1
-    phases, analysis_errors = analyze_phases(manifest, runs, observations)
-    if analysis_errors:
-        for error in analysis_errors:
-            print(f"ERROR {error}", file=sys.stderr)
-        return 1
-    report = {
-        "experiment_id": manifest["id"],
-        "manifest_digest": manifest["preregistration"]["digest"],
-        "analysis": manifest["evaluation"]["primary_metric"]["analysis"],
-        "phases": phases,
-    }
     output = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.output:
         destination = Path(args.output)
@@ -360,6 +339,13 @@ def command_compare(args: argparse.Namespace) -> int:
         destination.write_text(output, encoding="utf-8")
     else:
         print(output, end="")
+    if args.require_pass:
+        for phase in PAIRED_PHASES:
+            if report["phases"][phase]["passed"] is not True:
+                print(f"STOP {phase} is incomplete or did not pass.", file=sys.stderr)
+                return 1
+            if phase == args.require_pass:
+                break
     return 0
 
 
@@ -397,6 +383,21 @@ def _emit(report: dict, lines: list[str], as_json: bool) -> None:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
         print("\n".join(lines))
+
+
+def command_screen(args: argparse.Namespace) -> int:
+    result = count_screen(args.total, args.required, args.completed, args.successes)
+    lines = [
+        (
+            f"{result['status']} | at most {result['maximum']} of {args.total} successes "
+            f"with {result['remaining']} left and {args.required} required."
+        ),
+        "Exploration only. Keep required controls and finish sealed phases.",
+    ]
+    if result["status"] == "unreachable":
+        lines.append("The arithmetic has called time. Honor the predeclared stop rule.")
+    _emit(result, lines, args.json)
+    return 0
 
 
 def command_noise(args: argparse.Namespace) -> int:
@@ -470,8 +471,14 @@ def command_noise(args: argparse.Namespace) -> int:
                 f"Two identical runs disagree on {100 * noise['flip_rate']:.1f}% of "
                 f"items; the paired difference has sd {noise['difference_sd']:.3f}."
             )
+        if noise["binary_values"]:
             lines.append(
-                f"Plan with: aek plan --difference-sd {noise['difference_sd']:.3f}"
+                f"For a pass/fail metric use: aek plan --flip-rate {noise['flip_rate']:.8g} "
+                "--expected-gain GAIN --items ITEMS --minimum-delta DELTA"
+            )
+        elif noise["difference_sd"] > 0:
+            lines.append(
+                f"Plan with: aek plan --difference-sd {noise['difference_sd']:.8g}"
             )
     _emit(report, lines, args.json)
     return 0
@@ -496,27 +503,21 @@ def command_plan(args: argparse.Namespace) -> int:
         raise ContractError("plan needs --id, or both --minimum-delta and --items")
     if confidence_level is None:
         confidence_level = 0.95
-    if (args.difference_sd is None) == (args.flip_rate is None):
-        raise ContractError("plan needs exactly one of --difference-sd or --flip-rate")
-    difference_sd = (
-        args.difference_sd
-        if args.difference_sd is not None
-        else difference_sd_from_flip_rate(args.flip_rate, args.expected_gain or 0.0)
-    )
     result = plan(
         minimum_delta,
         confidence_level,
         items,
-        difference_sd,
+        args.difference_sd,
         expected_gain=args.expected_gain,
         target=args.target,
+        flip_rate=args.flip_rate,
     )
     times = round(100 * args.target)
     lines = [
         (
             f"Rule: lower {100 * confidence_level:g}% bound of the paired difference "
             f">= {minimum_delta:g}, on {items} items "
-            f"(difference sd {difference_sd:.3f})."
+            f"(difference sd {result['difference_sd']:.3f})."
         ),
         (
             f"One phase passes {times} times in 100 only if the true gain is at "
@@ -540,7 +541,7 @@ def command_plan(args: argparse.Namespace) -> int:
         if result["items_needed_one_phase"] is None:
             lines.append(
                 "A true gain at or below the minimum delta cannot pass reliably at "
-                "any sample size. Lower the minimum delta or find a larger effect."
+                "any sample size. Shelve it or look for a larger effect."
             )
         else:
             lines.append(
@@ -549,8 +550,18 @@ def command_plan(args: argparse.Namespace) -> int:
                 f"{result['items_needed_all_phases']} for all {result['phases']}."
             )
     lines.append(
-        "These figures are the best case. The spread between identical runs is a "
-        "floor: a candidate that helps some items and hurts others spreads wider."
+        f"At this size, budget {result['development_evaluations']} item evaluations "
+        f"for development and {result['full_evaluations']} total through validation, "
+        "excluding calibration and product checks."
+    )
+    if args.flip_rate is not None:
+        lines.append("Pass/fail model. The spread varies with the assumed gain.")
+    else:
+        lines.append(
+            "Fixed spread. For pass/fail baseline repeats, use --flip-rate with --expected-gain."
+        )
+    lines.append(
+        "Power assumes the stated effect and independent phases. It does not estimate whether the effect is real."
     )
     _emit(result, lines, args.json)
     return 0
@@ -706,6 +717,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compare.add_argument("--id", required=True)
     compare.add_argument("--output")
+    compare.add_argument(
+        "--require-pass",
+        choices=PAIRED_PHASES,
+        help="also exit 1 unless this phase and all preceding phases passed",
+    )
     compare.set_defaults(func=command_compare)
 
     finalize = subparsers.add_parser(
@@ -730,6 +746,20 @@ def build_parser() -> argparse.ArgumentParser:
     finalize.add_argument("--reason", required=True)
     finalize.add_argument("--decided-at")
     finalize.set_defaults(func=command_finalize)
+
+    screen = subparsers.add_parser(
+        "screen", help="check whether a diagnostic success count is still reachable"
+    )
+    screen.add_argument(
+        "--total", type=int, required=True, help="fixed eligible attempts"
+    )
+    screen.add_argument("--required", type=int, required=True, help="minimum successes")
+    screen.add_argument(
+        "--completed", type=int, required=True, help="eligible attempts finished"
+    )
+    screen.add_argument("--successes", type=int, required=True, help="successes so far")
+    screen.add_argument("--json", action="store_true")
+    screen.set_defaults(func=command_screen)
 
     noise = subparsers.add_parser(
         "noise", help="measure how much an unchanged version varies between runs"
@@ -765,7 +795,7 @@ def build_parser() -> argparse.ArgumentParser:
     planner.add_argument(
         "--difference-sd",
         type=float,
-        help="sd of the per-item paired difference, from `aek noise --observations`",
+        help="fixed paired SD at the forecast effect. Prefer --flip-rate for pass/fail baseline repeats",
     )
     planner.add_argument(
         "--flip-rate",

@@ -1,7 +1,9 @@
 # Beliefs, {{ date }}
 
-One page, rewritten in place after every verdict and at every checkpoint. The
-detailed log lives elsewhere and is append-only.
+One current page. Refresh it at a checkpoint or when the decision changes.
+Keep superseded instructions and detailed history in the append-only log.
+
+**Decision now** — {{ action }}, {{ remaining budget }}, {{ evidence links }}.
 
 **Goal:** what counts as success, in the primary metric's units, and by when.
 

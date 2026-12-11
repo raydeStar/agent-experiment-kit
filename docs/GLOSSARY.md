@@ -77,6 +77,13 @@ baseline's. The decision rule works on these differences.
 `product-guardrail`. The first three are gated by the confidence bound; the
 fourth is pass or fail.
 
+**Probe.** A reversible diagnostic on public or already-consumed inputs.
+It informs the next decision. A fixed count can be checked with `aek screen`.
+
+**Proxy.** A cheaper scorer used to screen candidates in place of the one that
+matters: a smaller model, fewer items or shorter episodes. It needs its own
+calibration against known answers; see `PLANNING.md`, step 4.
+
 **Protected runtime path.** A path that may not change in a pull request
 without an accepted experiment covering it, as listed in
 `experiments/policy.json`.

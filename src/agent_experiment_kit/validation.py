@@ -12,6 +12,7 @@ from jsonschema import Draft202012Validator
 
 from .core import (
     LANES,
+    PAIRED_PHASES,
     ContractError,
     added_in_commit,
     is_commit_sha,
@@ -316,7 +317,7 @@ def analyze_phases(
 ) -> tuple[dict[str, dict[str, Any]], list[str]]:
     reports: dict[str, dict[str, Any]] = {}
     errors: list[str] = []
-    for phase in ("development", "exact-repeat", "validation"):
+    for phase in PAIRED_PHASES:
         reports[phase], phase_errors = _paired_statistics(
             manifest, runs, observations, phase
         )
@@ -332,7 +333,11 @@ def validate_manifest(
     policy: dict[str, Any] | None = None,
     accepted_runtime_head_paths: set[str] | None = None,
     superseding_candidates: dict[str, list[str]] | None = None,
+    comparison: dict[str, Any] | None = None,
 ) -> list[str]:
+    """Optionally return the report from this exact validation in comparison."""
+    if comparison is not None:
+        comparison.clear()
     errors: list[str] = []
     manifest = load_json(manifest_path)
     errors.extend(validate_schema(manifest, "experiment-manifest-v2.schema.json"))
@@ -449,7 +454,7 @@ def validate_manifest(
     errors.extend(analysis_errors)
 
     phase_windows: dict[str, tuple[Any, Any]] = {}
-    for phase in ("development", "exact-repeat", "validation"):
+    for phase in PAIRED_PHASES:
         phase_runs = [run for run in runs if run.get("phase") == phase]
         if phase_runs and times_valid:
             phase_windows[phase] = (
@@ -550,7 +555,7 @@ def validate_manifest(
                 errors.append(
                     "unsupported acceptance claim: the declared holdout was already consumed"
                 )
-            for phase in ("development", "exact-repeat", "validation"):
+            for phase in PAIRED_PHASES:
                 if not reports[phase]["passed"]:
                     note = reports[phase].get("note")
                     errors.append(
@@ -714,6 +719,13 @@ def validate_manifest(
                         )
         except (ContractError, json.JSONDecodeError) as exc:
             errors.append(str(exc))
+    if comparison is not None and not errors:
+        comparison.update(
+            experiment_id=manifest["id"],
+            manifest_digest=actual_digest,
+            analysis=manifest["evaluation"]["primary_metric"]["analysis"],
+            phases=reports,
+        )
     return errors
 
 

@@ -21,15 +21,35 @@ judges the evidence your runs produce.
 The ideas behind it are in [seven principles](PRINCIPLES.md), written for
 anyone, with or without a statistics background.
 
-## Try it in five minutes
+## Decide whether to spend another run
 
-You need Python 3.10 or newer and git. Install the package from PyPI, then
-clone the repository for the quickstart example:
+Start with what could change your next action. Look at saved failures and
+try a replay. If the question is whether the agent follows an instruction,
+use a [bounded probe](templates/exploration-plan.md) before buying a score
+comparison. No manifest or noise study is needed for that question.
+
+Suppose delivery requires four successes in five public episodes. The first
+two were misses. Is a third call worth buying for this decision?
 
 ```
-python -m pip install agent-experiment-kit
+aek screen --total 5 --required 4 --completed 2 --successes 0
+```
+
+The best possible count is three. If you predeclared this stop, skip optional
+attempts and keep any required controls. An exploratory count can never pass
+a sealed phase. A promising candidate starts qualification with fresh evidence.
+
+## Try it in five minutes
+
+You need Python 3.10 or newer and Git. For the published release use
+`python -m pip install agent-experiment-kit`. To try the latest commands and
+the matching quickstart, run these steps in a virtual environment.
+
+```
 git clone https://github.com/raydeStar/agent-experiment-kit
 cd agent-experiment-kit
+python -m pip install -e .
+aek --version
 python examples/quickstart/run.py
 python examples/quickstart/run.py --true-gain 0.02
 ```
@@ -39,7 +59,7 @@ from a noise measurement to a verdict in a few seconds:
 
 ```
 3. Plan: can a test of this size pass the rule?
-   smallest gain that reliably passes all phases: 0.205; predicted gain 0.25 passes all phases about 97% of the time
+   smallest gain that reliably passes all phases: 0.215; predicted gain 0.25 passes all phases about 95% of the time
 6. Run the gated phases in order, stopping at the first that fails
    development   delta +0.235, lower bound +0.155, passed
    exact-repeat  delta +0.245, lower bound +0.170, passed
@@ -51,7 +71,7 @@ The first command returns `Verdict: benchmark-qualified`. The second returns `Ve
 
 To run model workloads and collect observations, see [Local Benchmark Runner](https://github.com/raydeStar/local-benchmark-runner-public).
 
-## How an experiment runs
+## How qualification runs
 
 | Step | Command | What happens |
 |---|---|---|
@@ -59,7 +79,7 @@ To run model workloads and collect observations, see [Local Benchmark Runner](ht
 | 2. Plan the test | `aek plan` | Check that a test of your size can pass at the gain you predict. |
 | 3. Seal the plan | `aek init` | Write a manifest with the hypothesis, metric, minimum delta and sample size, and commit it before any result. |
 | 4. Run and record | your runner, then `aek record` | Save per-item results for the baseline and the candidate, phase by phase. |
-| 5. Compare | `aek compare` | Compute the paired difference and its lower confidence bound for each phase. |
+| 5. Compare | `aek compare --id ID --require-pass PHASE` | Check the paired bound and stop automation if a phase is missing or failed. |
 | 6. Decide | `aek finalize` | Write a verdict, which is refused unless the evidence supports it. |
 | 7. Enforce | `aek validate` | In CI, block a protected change that lacks an accepted experiment. |
 
@@ -123,6 +143,11 @@ policy file and the commit order the provenance check expects.
 aek --repository-root . validate --git-provenance
 ```
 
+If commands are missing, compare `aek --version` with
+`python -m agent_experiment_kit --version` in the active environment.
+Check `Get-Command aek` on Windows or `command -v aek` on Unix.
+An editable install may still refer to a different checkout.
+
 Every command has `--help`. `scripts/*.py` wrap the same commands for
 environments where the `aek` entry point is not on the path; they need the
 package to be importable.
@@ -169,6 +194,7 @@ harnesses, so the two install side by side.
 | [Repository integration](docs/REPOSITORY_INTEGRATION.md) | CI setup |
 | [Using the kit with ECC](docs/USING_WITH_ECC.md) | Working beside a general harness toolkit |
 | [Case study](docs/CASE_STUDY_NOISY_INSTRUMENT.md) | The project that prompted the planning steps |
+| [Proxy case study](docs/CASE_STUDY_PROXY_CALIBRATION.md) | A fast proxy that missed a known gain, and the calibration step it prompted |
 | [Glossary](docs/GLOSSARY.md) | Every term used here |
 
 Schemas: [manifest](schemas/experiment-manifest-v2.schema.json),

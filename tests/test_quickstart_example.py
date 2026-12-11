@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from agent_experiment_kit.cli import main
+
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "quickstart" / "run.py"
 
 
@@ -38,6 +40,17 @@ def test_quickstart_reaches_the_verdict_the_evidence_supports(
     experiment = root / "experiments" / "exp-quickstart"
     manifest = json.loads((experiment / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["status"] == decision
+    assert main(
+        [
+            "--repository-root",
+            str(root),
+            "compare",
+            "--id",
+            "exp-quickstart",
+            "--require-pass",
+            "validation",
+        ]
+    ) == (0 if phases_run == 3 else 1)
     gated = [name for name in manifest["evidence"]["runs"] if "product" not in name]
     assert len(gated) == 2 * phases_run
     runtime = (root / "src" / "runtime.py").read_text(encoding="utf-8")

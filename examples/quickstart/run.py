@@ -158,7 +158,7 @@ def run(root: Path, true_gain: float, seed: int) -> str:
         write_json(path, observe(f"baseline-{index}", "dev", BASELINE_RATE, generator))
         files.append(str(path))
     noise = json.loads(aek(root, "noise", "--observations", *files, "--json"))
-    spread = noise["observations"]["difference_sd"]
+    flip_rate = noise["observations"]["flip_rate"]
     print(
         f"   identical runs disagree on {noise['observations']['flip_rate']:.0%} of items"
     )
@@ -172,8 +172,8 @@ def run(root: Path, true_gain: float, seed: int) -> str:
             str(MINIMUM_DELTA),
             "--items",
             str(ITEMS),
-            "--difference-sd",
-            str(spread),
+            "--flip-rate",
+            str(flip_rate),
             "--expected-gain",
             str(true_gain),
             "--json",
@@ -185,6 +185,10 @@ def run(root: Path, true_gain: float, seed: int) -> str:
         f"passes all phases about {plan['all_phases_pass']:.0%} of the time"
     )
 
+    if plan["all_phases_pass"] < 0.5:
+        print(
+            "   A live study should stop here. This synthetic demo continues to show rejection."
+        )
     print("4. Seal the plan before any result exists")
     configuration = root / "configuration.json"
     write_json(configuration, {"model": "synthetic-coin", "temperature": 1})

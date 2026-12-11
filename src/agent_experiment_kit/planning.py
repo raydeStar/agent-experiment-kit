@@ -12,12 +12,39 @@ from itertools import combinations
 from statistics import NormalDist, mean, stdev
 from typing import Any
 
-from .core import ContractError
+from .core import PAIRED_PHASES, ContractError
 
 _NORMAL = NormalDist()
 
 # Phases that must each clear the bound before a benchmark-uplift acceptance.
-GATED_PHASES = 3
+GATED_PHASES = len(PAIRED_PHASES)
+
+
+def count_screen(
+    total: int, required: int, completed: int, successes: int
+) -> dict[str, Any]:
+    """Check a necessary count in a fixed diagnostic panel, never a score verdict."""
+    if not 1 <= required <= total:
+        raise ContractError("required must be between one and total")
+    if not 0 <= successes <= completed <= total:
+        raise ContractError("need 0 <= successes <= completed <= total")
+    remaining = total - completed
+    maximum = successes + remaining
+    # At equality the last attempt still gets a vote.
+    status = "reachable"
+    if maximum < required:
+        status = "unreachable"
+    elif successes >= required:
+        status = "met"
+    return {
+        "total": total,
+        "required": required,
+        "completed": completed,
+        "successes": successes,
+        "remaining": remaining,
+        "maximum": maximum,
+        "status": status,
+    }
 
 
 def chi2_quantile(probability: float, degrees: int) -> float:
@@ -112,6 +139,9 @@ def observation_noise(documents: list[dict[str, Any]]) -> dict[str, Any]:
         "runs": len(runs),
         "items": len(item_ids),
         "metric_name": documents[0]["metric_name"],
+        "binary_values": all(
+            value in (0, 1) for run in runs for _, value in run.values()
+        ),
         "run_means": [
             math.fsum(items[i][1] for i in item_ids) / len(item_ids) for items in runs
         ],
@@ -151,10 +181,12 @@ def plan(
     minimum_delta: float,
     confidence_level: float,
     items: int,
-    difference_sd: float,
+    difference_sd: float | None = None,
     expected_gain: float | None = None,
     target: float = 0.8,
     phases: int = GATED_PHASES,
+    *,
+    flip_rate: float | None = None,
 ) -> dict[str, Any]:
     """What the paired lower-bound rule can pass at a planned sample size.
 
@@ -164,7 +196,19 @@ def plan(
     """
     if items < 1:
         raise ContractError("items must be at least 1")
-    if difference_sd <= 0:
+    if (difference_sd is None) == (flip_rate is None):
+        raise ContractError("plan needs exactly one of --difference-sd or --flip-rate")
+    if not math.isfinite(minimum_delta) or (
+        expected_gain is not None and not math.isfinite(expected_gain)
+    ):
+        raise ContractError("the minimum delta and expected gain must be finite")
+    if flip_rate is not None:
+        if not 0 <= minimum_delta < 1:
+            raise ContractError(
+                "pass/fail uplift planning needs a minimum delta in [0, 1)"
+            )
+        difference_sd = difference_sd_from_flip_rate(flip_rate, expected_gain or 0.0)
+    if difference_sd is None or not math.isfinite(difference_sd) or difference_sd <= 0:
         raise ContractError(
             "the paired-difference sd must be positive; measure it with `aek noise`"
         )
@@ -175,18 +219,38 @@ def plan(
     if phases < 1:
         raise ContractError("phases must be at least 1")
 
-    error = difference_sd / math.sqrt(items)
+    forecast_sd = difference_sd
+    error = forecast_sd / math.sqrt(items)
     z_bound = _NORMAL.inv_cdf(confidence_level)
     each_phase_target = target ** (1 / phases)
 
     def phase_pass(gain: float) -> float:
-        return _NORMAL.cdf((gain - minimum_delta) / error - z_bound)
+        se = error
+        if flip_rate is not None:
+            if gain == 0 and flip_rate == 0:
+                return float(minimum_delta == 0)
+            se = difference_sd_from_flip_rate(flip_rate, gain) / math.sqrt(items)
+        return _NORMAL.cdf((gain - minimum_delta) / se - z_bound)
+
+    def smallest_gain(chance: float) -> float:
+        if flip_rate is None:
+            return minimum_delta + (z_bound + _NORMAL.inv_cdf(chance)) * error
+        # For binary uplift the SD changes with the effect being tested.
+        # Invert that same increasing power curve, not the SD at one guess.
+        low, high = 0.0, 1.0
+        for _ in range(50):
+            middle = (low + high) / 2
+            if phase_pass(middle) < chance:
+                low = middle
+            else:
+                high = middle
+        return high
 
     def items_for(chance: float, gain: float) -> int | None:
         if gain <= minimum_delta:
             return None
         z = z_bound + _NORMAL.inv_cdf(chance)
-        return max(1, math.ceil((z * difference_sd / (gain - minimum_delta)) ** 2))
+        return max(1, math.ceil((z * forecast_sd / (gain - minimum_delta)) ** 2))
 
     result: dict[str, Any] = {
         "minimum_delta": minimum_delta,
@@ -196,18 +260,19 @@ def plan(
         "standard_error": error,
         "target": target,
         "phases": phases,
-        "smallest_gain_one_phase": minimum_delta
-        + (z_bound + _NORMAL.inv_cdf(target)) * error,
-        "smallest_gain_all_phases": minimum_delta
-        + (z_bound + _NORMAL.inv_cdf(each_phase_target)) * error,
+        "development_evaluations": 2 * items,
+        "full_evaluations": 2 * items * phases,
+        "smallest_gain_one_phase": smallest_gain(target),
+        "smallest_gain_all_phases": smallest_gain(each_phase_target),
         "false_pass_if_no_gain": phase_pass(0.0),
     }
+    if flip_rate is not None:
+        result["flip_rate"] = flip_rate
     if expected_gain is not None:
         one = phase_pass(expected_gain)
         result["expected_gain"] = expected_gain
         result["phase_pass"] = one
-        # Phases are treated as independent. Development and exact-repeat share
-        # items, so the true joint chance is somewhat higher than this product.
+        # Development and repeat share items. Independence is a planning assumption.
         result["all_phases_pass"] = one**phases
         result["items_needed_one_phase"] = items_for(target, expected_gain)
         result["items_needed_all_phases"] = items_for(each_phase_target, expected_gain)

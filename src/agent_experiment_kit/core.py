@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 LANES = {"model-capacity", "harness-capability", "product-quality"}
-PHASES = {"development", "exact-repeat", "validation", "product-guardrail"}
+PAIRED_PHASES = ("development", "exact-repeat", "validation")
+PHASES = {*PAIRED_PHASES, "product-guardrail"}
 
 _COMMIT_SHA = re.compile("[0-9a-f]{40}")
 _TIMESTAMP = re.compile(
