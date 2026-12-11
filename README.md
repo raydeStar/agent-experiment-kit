@@ -127,6 +127,20 @@ Every command has `--help`. `scripts/*.py` wrap the same commands for
 environments where the `aek` entry point is not on the path; they need the
 package to be importable.
 
+## Check a frozen file on its own
+
+An evaluator with its own evidence format can call
+`agent_experiment_kit.provenance.verify_frozen_file(repository, path, after_commit=...)`.
+Give it the Git worktree root and a file path relative to that root or absolute.
+It checks the file at HEAD and on disk against the bytes at its first committed
+addition. An optional full prior commit SHA requires the addition to come strictly
+after that commit.
+
+Keep the returned path, first commit, blob ID and SHA-256 outside the file.
+Use complete history and preserve exact bytes with a rule like `packet/** -text`
+in `.gitattributes`. This check establishes local content and ancestry only.
+Publication, execution times and statistical acceptance need separate evidence.
+
 ## For coding agents
 
 The kit ships guidance for AI coding agents as well as the CLI:

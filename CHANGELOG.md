@@ -4,6 +4,10 @@
 
 Added
 
+- `agent_experiment_kit.provenance.verify_frozen_file` checks original file
+  bytes and commit order for evaluators that use their own evidence format.
+  Git checks ignore local object replacements and graft overrides.
+
 - The quickstart shows both synthetic verdicts and explains the evidence check printed for each.
 
 - The package is on PyPI, from 0.4.1: `pip install agent-experiment-kit`.
