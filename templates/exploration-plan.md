@@ -23,5 +23,10 @@ Prespecify groups, endpoint, evidence of delivery and any earlier checkpoint.
 Record failures and ties. A probe with no delivery leaves the cause open.
 See [research when stalled](../docs/RESEARCH_WHEN_STALLED.md).
 
+At a new question or a pause, reuse or write a short
+[prior-work note](prior-work.md) inside the same budget. Check the
+[decision log](decisions.csv) before spending again. Record what changed
+in the next action after a probe, including a useful negative result.
+
 For a score comparison, also record the prediction and use
 [planning](../docs/PLANNING.md). For promotion, start a fresh sealed experiment.

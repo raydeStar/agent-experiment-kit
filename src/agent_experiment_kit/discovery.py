@@ -32,6 +32,28 @@ def _read(path: Path, kind: str) -> Json:
     return {**record, "digest": digest}
 
 
+def _checkpoint_lines(data: Json) -> list[str]:
+    checkpoint = data.get("checkpoint")
+    if not checkpoint:
+        return []
+    limit = checkpoint["review_after"]
+    lines = [
+        (
+            f"Review after {limit} attempts without a decision change. "
+            f"Unclassified rows: {checkpoint['unclassified']}."
+        )
+    ]
+    for group, label in (("paused", "Pause"), ("watching", "Watch")):
+        for row in checkpoint[group].values():
+            lines.append(
+                f"{label} {row['family']} | {row['attempts']}/{limit} "
+                f"({row['blocked']} blocked) | {row['first']} to {row['last']}"
+            )
+    if checkpoint["outside"]:
+        lines.append(f"Decisions informed by outside work: {checkpoint['outside']}")
+    return lines
+
+
 def _discover(args: argparse.Namespace, root: Path) -> tuple[Json, list[str]]:
     if args.at_commit and (args.track or args.audit_holdouts):
         raise ContractError(
@@ -44,6 +66,8 @@ def _discover(args: argparse.Namespace, root: Path) -> tuple[Json, list[str]]:
         args.source,
         args.at_commit,
         args.binary_success,
+        args.decisions,
+        args.review_after,
     )
     data = _seal("inventory", evidence=evidence)
     lines = [
@@ -53,6 +77,7 @@ def _discover(args: argparse.Namespace, root: Path) -> tuple[Json, list[str]]:
         lines.append(f"Prior outcomes: {evidence['ledger']['outcomes']}")
         if families := evidence["ledger"].get("families"):
             lines.append(f"Attempts by family: {families}")
+    lines.extend(_checkpoint_lines(evidence))
     patterns = evidence["patterns"]
     if patterns:
         lines.append(
@@ -91,6 +116,14 @@ def _describe(report: Json, plan: Json) -> list[str]:
         f"Advisory | {report['objective']} | target {report['target']:g} {report['unit']}",
         f"{budget['probes']}/3 probes, {budget['elapsed_minutes']:g}/15 minutes elapsed",
     ]
+    lines.extend(_checkpoint_lines(report))
+    if review := report.get("prior_work"):
+        lines.extend(
+            [
+                f"Prior work ({review['note']}) | Before: {review['before']} | After: {review['after']}",
+                f"Transfer limit: {review['limit']} | Test against: {review['falsifier']}",
+            ]
+        )
     by_id = {row["id"].strip(): row for row in plan["ideas"]}
     for index, row in enumerate(report["shortlist"], 1):
         idea = by_id[row["id"]]
@@ -233,6 +266,16 @@ def add_discovery_commands(subparsers: argparse._SubParsersAction[Any]) -> None:
         help="eligible relative file to fingerprint, repeatable",
     )
     discover.add_argument("--at-commit", help="read only blobs at this full Git SHA")
+    discover.add_argument(
+        "--decisions",
+        help="relative decision CSV to check for stalled families across requests",
+    )
+    discover.add_argument(
+        "--review-after",
+        type=int,
+        metavar="N",
+        help="pause after N attempts without a decision change (default 5 with --decisions)",
+    )
     discover.add_argument(
         "--audit-holdouts", action="store_true", help="check repository metadata only"
     )
