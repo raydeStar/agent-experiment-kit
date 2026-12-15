@@ -89,6 +89,37 @@ same decision rules manually, label the result and stay on the same clock.
 Never import future evidence or current method statistics into a replay.
 For input examples and opt-in outcome tracking see [discovery](../../docs/DISCOVERY.md).
 
+## When progress stalls
+
+Use this during the discovery clock above. Keep the same budget and stop
+conditions. At a checkpoint, count distinct causal explanations alongside
+attempts and cost. Record the `family` of each new idea. If another variant
+targets the last failed bottleneck, name the evidence that changed.
+
+- Cluster failures by the first event that went wrong. Compare an unexpected
+  success with a matched failure and an unchanged repeat. Check the input
+  was applied and caused the predicted effect. Missing delivery leaves the
+  idea unresolved.
+- Look for an upstream dependency. Try an offline oracle on development
+  data, remove a component, or inspect all four combinations of two factors.
+  If the mechanism needs a changed representation or policy, compare one
+  such alternative with the best local refinement. Use `diverse_shortlist`
+  with stable family labels when several plausible families compete.
+- Keep practical value separate from what the available sample can detect.
+  A small information probe can change what to build. Use `decision_probe`
+  with different `if_supported` and `if_refuted` actions. A score claim
+  still needs a sufficiently sensitive fresh test.
+- Where matched data exist, use `aek diagnose` to check interactions, early
+  leader reversals and sensitivity to omitting each group. Keep every group
+  in the registered result. Repeated seeds on one task cannot show transfer.
+- For historical simulations, use past-only features, chronological
+  development windows, matched costs and explicit downside limits. Count
+  all trials. Never use future prices as an oracle or treat overlapping
+  windows as independent items. Preserve sealed dates and paper-only scope.
+
+See [research when stalled](../../docs/RESEARCH_WHEN_STALLED.md) for
+the small factorial design, source notes and a worked example.
+
 ## Start with the decision
 
 1. **Discovery.** What would change your next action? If all answers lead

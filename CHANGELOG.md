@@ -4,6 +4,13 @@
 
 Added
 
+- `aek diagnose` reports matched two-factor contrasts, group contributions,
+  leave-one-group-out means and early leader reversals. Try the
+  [offline example](examples/diagnose/run.py) and [research guide](docs/RESEARCH_WHEN_STALLED.md).
+- Discovery reads mechanism and hypothesis ledgers, recognizes `fail` and
+  `toss` as prior negatives and summarizes optional family labels.
+  Ranking can prioritize distinct families and explicit decision probes.
+  Sealed evidence and promotion rules are unchanged.
 - Discovery in the experiment skill and three advisory commands. Inventory
   public evidence, prioritize competing mechanisms under a shared probe
   budget and reproduce a saved decision. A local method history tracks

@@ -51,33 +51,45 @@ def _ledger(raw: bytes) -> Json:
     reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")), strict=True)
     fields = set(reader.fieldnames or [])
     result_field = "outcome" if "outcome" in fields else "verdict"
-    if not {"id", result_field, "idea"}.issubset(fields):
-        raise ContractError("ledger needs id, idea and outcome (or verdict) columns")
+    idea = next((c for c in ("idea", "mechanism", "hypothesis") if c in fields), None)
+    if not idea or not {"id", result_field}.issubset(fields):
+        raise ContractError(
+            "ledger needs id, idea (or mechanism/hypothesis) and outcome (or verdict)"
+        )
     attempts: list[Json] = []
     outcomes: Counter[str] = Counter()
     methods: Counter[str] = Counter()
+    families: Counter[str] = Counter()
     for row in reader:
         if None in row or None in row.values() or not row["id"].strip():
             raise ContractError(f"malformed ledger row {reader.line_num}")
         outcome = row[result_field].strip().casefold() or "unknown"
+        if "family" in fields:
+            families[row["family"].strip() or "unassigned"] += 1
         outcomes[outcome] += 1
         methods[row.get("source", "").strip() or "unknown"] += 1
         attempts.append(
             {
                 "id": row["id"],
-                "mechanism": row["idea"],
-                "outcome": outcome,
+                "mechanism": row[idea],
+                "outcome": {"fail": "failed", "toss": "rejected"}.get(outcome, outcome),
                 "reopen_if": row.get("reopen_if", ""),
                 "evidence": row.get("evidence", ""),
                 "revises": row.get("revises", ""),
             }
         )
-    return {"outcomes": dict(outcomes), "methods": dict(methods), "attempts": attempts}
+    result: Json = {
+        "outcomes": dict(outcomes),
+        "methods": dict(methods),
+        "attempts": attempts,
+    }
+    if families:
+        result["families"] = dict(families.most_common())
+    return result
 
 
-def _observations(documents: list[Json]) -> Json:
-    if not documents:
-        return {}
+def paired_values(documents: list[Json]) -> tuple[list[dict[str, float]], int]:
+    """Use the same strict matching for discovery and descriptive contrasts."""
     items: dict[str, str] = {}
     columns: list[dict[str, float]] = []
     guards = 0
@@ -105,6 +117,14 @@ def _observations(documents: list[Json]) -> Json:
             )
         items = identities
         columns.append(column)
+    return columns, guards
+
+
+def _observations(documents: list[Json]) -> Json:
+    if not documents:
+        return {}
+    columns, guards = paired_values(documents)
+    items = columns[0]
     changed, higher, lower, never, recovered, lost = [], [], [], [], [], []
     binary = all(value in (0, 1) for values in columns for value in values.values())
     for item in sorted(items):

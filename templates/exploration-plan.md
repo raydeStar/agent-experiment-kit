@@ -15,5 +15,13 @@ misses at most three can succeed. Stop optional attempts and log `not delivered`
 If time runs out with the threshold still reachable, log `inconclusive`.
 An infrastructure error is not a miss. Keep any required harm check.
 
+At a plateau, label the family, name the rival explanation and write the
+next action under each result. Identify an eligible matched success and
+the first event where a failure diverges. For a two-factor probe record
+baseline, A only, B only and both with the same budget and controls.
+Prespecify groups, endpoint, evidence of delivery and any earlier checkpoint.
+Record failures and ties. A probe with no delivery leaves the cause open.
+See [research when stalled](../docs/RESEARCH_WHEN_STALLED.md).
+
 For a score comparison, also record the prediction and use
 [planning](../docs/PLANNING.md). For promotion, start a fresh sealed experiment.

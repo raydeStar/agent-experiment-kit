@@ -35,6 +35,18 @@ task had time left. Raising the deadline loses to investigating transient
 reads. [Discovery and replay](docs/DISCOVERY.md) explains how to use
 `aek discover`, `aek rank` and `aek replay` on your own evidence.
 
+## When progress stalls
+
+Run `python examples/diagnose/run.py` from an installed checkout. In this
+example, a retry appears useless until indexing works. A single group then
+accounts for the entire gain. Use `aek diagnose` to test a pair of changes,
+inspect results with each group omitted and check whether early leads last.
+[Research when stalled](docs/RESEARCH_WHEN_STALLED.md) covers the winning
+teams' methods, the input format and time-ordered paper simulations.
+[Discovery options](docs/DISCOVERY.md#when-proposals-cluster) let you
+compare different approaches and rank a diagnostic with a small score ceiling.
+None of these results can promote a change.
+
 ## Decide whether to spend another run
 
 Start with what could change your next action. Look at saved failures and
