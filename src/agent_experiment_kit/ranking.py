@@ -137,7 +137,15 @@ def _candidate(
         exclusions.append("probe disproved mechanism")
     if status == "blocked":
         exclusions.append("blocked probe, underlying hypothesis unresolved")
-    if ceiling < target:
+    # A small effect can distinguish two explanations even when a score test cannot.
+    decision = idea.get("decision_probe")
+    if "decision_probe" in idea:
+        if track != "information" or not isinstance(decision, dict):
+            raise ContractError("decision_probe is only for information probes")
+        yes, no = label(decision, "if_supported"), label(decision, "if_refuted")
+        if not _key(yes) or not _key(no) or _key(yes) == _key(no):
+            raise ContractError("a decision probe needs two distinct next actions")
+    if ceiling < target and decision is None:
         exclusions.append("ceiling below minimum meaningful gain")
     if high < target and track != "information":
         exclusions.append("even optimistic estimate below target")
@@ -181,6 +189,7 @@ def _candidate(
     if not p or score <= 0:
         exclusions.append("no plausible positive value")
     return {
+        **({"decision_probe": decision} if decision else {}),
         "id": key,
         "mechanism": idea["mechanism"],
         "score": score,
@@ -234,6 +243,23 @@ def rank(plan: Json, evidence: Json, stats: Json) -> Json:
         else:
             seen.add(signature)
             ranked.append(row)
+    if plan.get("diverse_shortlist", False) is not False:
+        if plan["diverse_shortlist"] is not True:
+            raise ContractError("diverse_shortlist must be boolean")
+        families = {label(idea, "id"): label(idea, "family") for idea in ideas}
+        leaders: dict[str, Json] = {}
+        siblings = []
+        for candidate in ranked:
+            family = families[candidate["id"]]
+            signature = _key(family)
+            if not signature:
+                raise ContractError("expected a named family")
+            candidate["family"] = family
+            if signature in leaders:
+                siblings.append(candidate)
+            else:
+                leaders[signature] = candidate
+        ranked = [*leaders.values(), *siblings]
     affordable = [
         row
         for row in ranked[:3]
@@ -252,6 +278,12 @@ def rank(plan: Json, evidence: Json, stats: Json) -> Json:
                 sensitive.append(f"{second['id']} leads if {first['id']} {assumption}")
     if not ranked:
         action = "Stop. No supported opportunity clears the constraints."
+    elif ranked[0]["status"] == "supported" and "decision_probe" in ranked[0]:
+        next_id = None
+        action = (
+            "Stop. Diagnostic support only. "
+            + ranked[0]["decision_probe"]["if_supported"]
+        )
     elif ranked[0]["status"] == "supported":
         next_id = None
         action = (

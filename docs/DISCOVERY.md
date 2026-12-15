@@ -36,8 +36,8 @@ aek replay decision.json --verify-sources
   relative to the current directory. The first existing
   `experiments/ledger.csv` or `ledger.csv` is read by default. Select a
   different one with `--ledger` or skip lookup with `--no-ledger` when
-  formats or permissions differ. The minimum columns are `id,idea,outcome`.
-  Existing ledgers can use `verdict` in place of `outcome`.
+  formats or permissions differ. Use `id`, one of `idea`, `mechanism` or
+  `hypothesis` (in that priority order), and `outcome` or `verdict`.
   The [ledger](../templates/ledger.csv) adds methods and reopen conditions.
 - Add `--observations FILE` once per eligible [observations v1](../schemas/observations-v1.schema.json)
   document, baseline first. Match metric, item IDs and input fingerprints.
@@ -94,7 +94,8 @@ ID or mechanism requires `new_evidence` naming a different cited path and
 a `reopen_reason`. The agent must check relevance, aliases, conflicting
 signals and whether the old condition was actually met. A blocked result
 leaves the underlying mechanism open. Information probes can have a modest
-forecast if their ceiling still reaches the target.
+forecast if their ceiling reaches the target, or explicitly name the
+[decision they inform](#when-proposals-cluster).
 
 Start one 15-minute clock per request. Record `elapsed_minutes` including
 search, analysis, setup, probes and fallback. Run at most three CPU-only
@@ -106,6 +107,42 @@ Re-rank after each observation. Save the final decision once. If the leading
 idea has support, stop. The report and its alternatives never pass a gate.
 Use fresh evidence and the [full lifecycle](EXPERIMENT_LIFECYCLE.md) for
 qualification, including all required controls and phases.
+
+## When proposals cluster
+
+Use the [stalled-project playbook](RESEARCH_WHEN_STALLED.md) to decide
+whether delivery, interactions or transfer are limiting the search.
+Measure family coverage at each project checkpoint.
+
+- With an optional `family` column, `aek discover` reports counts by family.
+  It retains original outcome counts and treats `fail` and `toss` as
+  failed and rejected attempts for future reopen checks.
+- Set `"diverse_shortlist": true` in the plan and give each idea a
+  `"family"` label. The highest-priority eligible idea stays first.
+  Other families get one slot in score order before additional siblings.
+  Identical mechanisms, prior disproofs and budget limits still apply.
+  Default plans keep the original priority order. Use the same label for
+  changes to the same bottleneck, even if the implementation differs.
+- Keep the worthwhile gain in `target`. Record the smallest effect your
+  instrument can see separately. If an information probe can distinguish
+  two decisions even below target, add this field to that idea.
+
+```json
+{
+  "decision_probe": {
+    "if_supported": "Check tracking coverage on new layouts",
+    "if_refuted": "Inspect action latency on the same failures"
+  }
+}
+```
+
+Only `"track": "information"` accepts this exception. Both actions must be
+nonempty and distinct. Keep an honest range and ceiling and describe the
+observable event that chooses between them. This waives only the advisory
+ceiling filter. The usual positive priority, evidence, cost, delivery and
+reopen checks still apply. A supported diagnostic stops discovery with the
+specified next step. A disproof retires that mechanism. Neither path changes
+the evidence bar. Stay within one discovery budget.
 
 ## Reproduce a decision
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .core import ContractError, load_json, sha256_json
+from .diagnostics import add_diagnostic_command, diagnose
 from .mining import audit_holdouts, inventory, verify_sources
 from .outcomes import resolve, save_once, summary, track
 from .ranking import rank
@@ -50,6 +51,8 @@ def _discover(args: argparse.Namespace, root: Path) -> tuple[Json, list[str]]:
     ]
     if evidence["ledger"]:
         lines.append(f"Prior outcomes: {evidence['ledger']['outcomes']}")
+        if families := evidence["ledger"].get("families"):
+            lines.append(f"Attempts by family: {families}")
     patterns = evidence["patterns"]
     if patterns:
         lines.append(
@@ -103,6 +106,12 @@ def _describe(report: Json, plan: Json) -> list[str]:
                 f"   Implementation: {idea['implementation_minutes']:g} min. Learn: {idea['learn']}",
             ]
         )
+        if decision := row.get("decision_probe"):
+            lines.append(
+                f"   Diagnostic only. If supported: {decision['if_supported']}. Otherwise: {decision['if_refuted']}."
+            )
+        if "family" in row:
+            lines.append(f"   Family: {row['family']}")
     lines.extend(
         f"Skip {r['id']}: {', '.join(r['reasons'])}" for r in report["excluded"]
     )
@@ -162,9 +171,12 @@ def _replay(args: argparse.Namespace, root: Path) -> tuple[Json, list[str]]:
 def _command(args: argparse.Namespace) -> int:
     root = Path(args.repository_root).resolve()
     try:
-        operation = {"discover": _discover, "rank": _rank, "replay": _replay}[
-            args.command
-        ]
+        operation = {
+            "discover": _discover,
+            "rank": _rank,
+            "replay": _replay,
+            "diagnose": diagnose,
+        }[args.command]
         data, lines = operation(args, root)
         print(
             json.dumps(data, sort_keys=True, allow_nan=False)
@@ -187,6 +199,7 @@ def _command(args: argparse.Namespace) -> int:
 
 
 def add_discovery_commands(subparsers: argparse._SubParsersAction[Any]) -> None:
+    add_diagnostic_command(subparsers).set_defaults(func=_command)
     discover = subparsers.add_parser(
         "discover", help="inventory eligible evidence and surface leads"
     )
