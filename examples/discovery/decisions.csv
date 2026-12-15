@@ -1,0 +1,6 @@
+id,family,effect,evidence,change,source
+r1,retry,unchanged,prior-work.md#r1,,failure
+r2,retry,unchanged,prior-work.md#r2,,failure
+r3,retry,blocked,prior-work.md#r3,,failure
+r4,retry,unchanged,prior-work.md#r4,,outside
+r5,retry,unchanged,prior-work.md#r5,,failure

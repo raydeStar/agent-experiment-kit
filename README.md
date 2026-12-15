@@ -37,6 +37,13 @@ reads. [Discovery and replay](docs/DISCOVERY.md) explains how to use
 
 ## When progress stalls
 
+Run `python examples/discovery/checkpoint.py` to see an agent choose a
+different next test after five attempts on the same idea. The optional
+[decision log](docs/DISCOVERY.md#carry-decisions-across-sessions) carries
+that history across sessions. A negative result that changes the next
+action counts as progress. [Prior work](docs/PRIOR_WORK.md) shows how to
+check a paper against running code and decide what to borrow.
+
 Run `python examples/diagnose/run.py` from an installed checkout. In this
 example, a retry appears useless until indexing works. A single group then
 accounts for the entire gain. Use `aek diagnose` to test a pair of changes,

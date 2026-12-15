@@ -4,6 +4,12 @@
 
 Added
 
+- `aek discover --decisions FILE` counts attempts across sessions and
+  pauses families in `aek rank` after five attempts without a decision
+  change. Set `--review-after N` to choose the limit. A plan can include
+  a `prior_work` note and record the decision before and after research.
+  See [the example](examples/discovery/checkpoint.py) and
+  [paper and repository comparisons](docs/PRIOR_WORK.md).
 - `aek diagnose` reports matched two-factor contrasts, group contributions,
   leave-one-group-out means and early leader reversals. Try the
   [offline example](examples/diagnose/run.py) and [research guide](docs/RESEARCH_WHEN_STALLED.md).

@@ -59,6 +59,13 @@ def _key(value: str) -> str:
     return " ".join(re.findall(r"\w+", value.casefold().replace("_", " ")))
 
 
+def family_key(name: str) -> str:
+    key = _key(name)
+    if not key:
+        raise ContractError("expected a named family")
+    return key
+
+
 def _budget(plan: Json, ids: set[str], sources: Json) -> tuple[Json, dict[str, str]]:
     elapsed = number(
         plan.get("elapsed_minutes"), "elapsed_minutes", maximum=MAX_MINUTES
@@ -107,7 +114,12 @@ def _weight(method: str, track: str, stats: Json) -> tuple[float, float]:
 
 
 def _candidate(
-    idea: Json, target: float, evidence: Json, stats: Json, status: str
+    idea: Json,
+    target: float,
+    evidence: Json,
+    stats: Json,
+    status: str,
+    review_hash: str | None,
 ) -> Json:
     key = label(idea, "id")
     for field in ("mechanism", "basis", "against", "rival", "probe", "stop", "learn"):
@@ -170,6 +182,7 @@ def _candidate(
                 not isinstance(reason, str)
                 or not reason.strip()
                 or new not in refs
+                or (review_hash is not None and evidence["sources"][new] == review_hash)
                 or new == old["evidence"]
                 or new in old["evidence"].split()
             ):
@@ -211,6 +224,19 @@ def _candidate(
     }
 
 
+def _prior_work(plan: Json, sources: Json) -> Json:
+    if "prior_work" not in plan:
+        return {}
+    review = plan["prior_work"]
+    if not isinstance(review, dict):
+        raise ContractError("expected a prior_work object")
+    if label(review, "note") not in sources:
+        raise ContractError("prior_work needs an inventoried local note")
+    return {
+        k: label(review, k) for k in ("note", "before", "after", "limit", "falsifier")
+    }
+
+
 def rank(plan: Json, evidence: Json, stats: Json) -> Json:
     objective, unit = label(plan, "objective"), label(plan, "unit")
     target = number(plan.get("target"), "target", minimum=1e-12)
@@ -219,12 +245,33 @@ def rank(plan: Json, evidence: Json, stats: Json) -> Json:
     if len(ids) != len(ideas):
         raise ContractError("idea IDs must be unique")
     budget, results = _budget(plan, ids, evidence["sources"])
+    review = _prior_work(plan, evidence["sources"])
+    review_hash = evidence["sources"][review["note"]] if review else None
     candidates = [
         _candidate(
-            idea, target, evidence, stats, results.get(idea["id"].strip(), "untried")
+            idea,
+            target,
+            evidence,
+            stats,
+            results.get(idea["id"].strip(), "untried"),
+            review_hash,
         )
         for idea in ideas
     ]
+    checkpoint = evidence.get("checkpoint")
+    diverse = plan.get("diverse_shortlist", False)
+    if not isinstance(diverse, bool):
+        raise ContractError("diverse_shortlist must be boolean")
+    if checkpoint or diverse:
+        paused = checkpoint["paused"] if checkpoint else {}
+        for idea, row in zip(ideas, candidates):
+            family = label(idea, "family")
+            row["family"] = family
+            if checkpoint and (key := family_key(family)) in paused:
+                row["reasons"].append(
+                    f"paused family {family} after {paused[key]['attempts']} "
+                    "attempts without a decision change"
+                )
     candidates.sort(key=lambda row: (-row["score"], row["id"]))
     disproved = {
         _key(row["mechanism"]) for row in candidates if row["status"] == "disproved"
@@ -243,18 +290,11 @@ def rank(plan: Json, evidence: Json, stats: Json) -> Json:
         else:
             seen.add(signature)
             ranked.append(row)
-    if plan.get("diverse_shortlist", False) is not False:
-        if plan["diverse_shortlist"] is not True:
-            raise ContractError("diverse_shortlist must be boolean")
-        families = {label(idea, "id"): label(idea, "family") for idea in ideas}
+    if diverse:
         leaders: dict[str, Json] = {}
         siblings = []
         for candidate in ranked:
-            family = families[candidate["id"]]
-            signature = _key(family)
-            if not signature:
-                raise ContractError("expected a named family")
-            candidate["family"] = family
+            signature = family_key(candidate["family"])
             if signature in leaders:
                 siblings.append(candidate)
             else:
@@ -293,7 +333,7 @@ def rank(plan: Json, evidence: Json, stats: Json) -> Json:
         action = "Stop. No further untried probe fits this request. Unresolved ideas stay open."
     else:
         action = f"Probe {next_id} if it can change the decision."
-    return {
+    report: Json = {
         "objective": objective,
         "unit": unit,
         "target": target,
@@ -306,3 +346,13 @@ def rank(plan: Json, evidence: Json, stats: Json) -> Json:
         "action": action,
         "advisory": True,
     }
+    if checkpoint:
+        report["checkpoint"] = checkpoint
+        if not ranked and checkpoint["paused"]:
+            report["action"] = (
+                "Stop. Review the paused families and prior work. "
+                "Name the missing observation before spending again."
+            )
+    if review:
+        report["prior_work"] = review
+    return report

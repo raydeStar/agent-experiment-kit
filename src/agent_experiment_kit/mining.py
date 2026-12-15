@@ -13,6 +13,7 @@ from typing import Any
 
 from .core import ContractError, git_bytes, is_commit_sha, load_json, run_git
 from .item_sets import declarations
+from .ranking import family_key
 from .validation import validate_schema
 
 Json = dict[str, Any]
@@ -86,6 +87,75 @@ def _ledger(raw: bytes) -> Json:
     if families:
         result["families"] = dict(families.most_common())
     return result
+
+
+def _checkpoint(raw: bytes, limit: int) -> Json:
+    """Walk explicit decision effects in append order. Never infer them from scores."""
+    if type(limit) is not int or limit < 1:
+        raise ContractError("--review-after needs a positive integer")
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")), strict=True)
+    fields = reader.fieldnames or []
+    required = {"id", "family", "effect", "evidence", "change"}
+    if not required.issubset(fields) or len(fields) != len(set(fields)):
+        raise ContractError(
+            "decisions need unique id, family, effect, evidence and change columns"
+        )
+    ids: set[str] = set()
+    seen: dict[str, set[str]] = defaultdict(set)
+    pending: dict[str, Json] = {}
+    outside: Counter[str] = Counter()
+    unclassified = 0
+    for row in reader:
+        if None in row or None in row.values():
+            raise ContractError(f"malformed decision row {reader.line_num}")
+        identity = row["id"].strip()
+        if not identity or identity in ids:
+            raise ContractError(
+                f"missing or duplicate decision ID on row {reader.line_num}"
+            )
+        ids.add(identity)
+        effect = row["effect"].strip().casefold()
+        if not effect:
+            unclassified += 1
+            continue
+        family = row["family"].strip()
+        key = family_key(family)
+        change = row["change"].strip()
+        ref = row["evidence"].strip()
+        if effect not in ("changed", "unchanged", "blocked") or not ref:
+            raise ContractError(
+                f"{identity}: expected a decision effect and local evidence"
+            )
+        # These are local event references only. Reading them would silently expand scope.
+        path, _, event = ref.partition("#")
+        reference = _relative(path.strip()) + "#" + event.strip()
+        if effect == "changed":
+            if not change or reference in seen[key]:
+                raise ContractError(
+                    f"{identity}: describe the change and cite fresh local evidence"
+                )
+            pending.pop(key, None)
+        else:
+            if change:
+                raise ContractError(
+                    f"{identity}: only changed decisions may specify a change"
+                )
+            state = pending.setdefault(
+                key, {"family": family, "attempts": 0, "blocked": 0, "first": identity}
+            )
+            state["attempts"] += 1
+            state["blocked"] += int(effect == "blocked")
+            state["last"] = identity
+        seen[key].add(reference)
+        if row.get("source", "").strip().casefold() == "outside":
+            outside[effect] += 1
+    return {
+        "review_after": limit,
+        "unclassified": unclassified,
+        "outside": dict(outside),
+        "paused": {k: s for k, s in pending.items() if s["attempts"] >= limit},
+        "watching": {k: s for k, s in pending.items() if s["attempts"] < limit},
+    }
 
 
 def paired_values(documents: list[Json]) -> tuple[list[dict[str, float]], int]:
@@ -168,7 +238,11 @@ def inventory(
     sources: list[str],
     commit: str | None,
     success: int | None = None,
+    decisions: str | None = None,
+    review_after: int | None = None,
 ) -> Json:
+    if review_after is not None and decisions is None:
+        raise ContractError("--review-after requires --decisions")
     revision = commit
     if commit is not None:
         if (
@@ -201,7 +275,16 @@ def inventory(
         hashes[name] = hashlib.sha256(raw).hexdigest()
         return raw
 
-    history = _ledger(take(ledger)) if ledger else {}
+    ledger_bytes = take(ledger) if ledger else None
+    history = _ledger(ledger_bytes) if ledger_bytes is not None else {}
+    checkpoint = None
+    if decisions is not None:
+        raw = (
+            ledger_bytes
+            if ledger_bytes is not None and ledger == decisions
+            else take(decisions)
+        )
+        checkpoint = _checkpoint(raw, 5 if review_after is None else review_after)
     if len(set(map(_relative, observations))) != len(observations):
         raise ContractError("repeated observation file")
     documents = [json.loads(take(name)) for name in observations]
@@ -254,6 +337,11 @@ def inventory(
         leads.append(
             "Compare past wins and failures, then check each reopen condition."
         )
+    if checkpoint and checkpoint["paused"]:
+        leads.append(
+            "Check for repeated blockers first. Compare a different explanation "
+            "with a primary paper and a working implementation, or reuse a current review."
+        )
     if not leads:
         leads.append(
             "Locate an eligible failure and a matched success before estimating upside."
@@ -263,6 +351,7 @@ def inventory(
         "at_commit": commit,
         "sources": hashes,
         "ledger": history,
+        **({"checkpoint": checkpoint} if checkpoint else {}),
         "patterns": patterns,
         "leads": leads,
     }
