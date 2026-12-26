@@ -297,7 +297,10 @@ internals while optimizing. Do not weaken the evaluator.
 
 Run `aek compare`, then `aek finalize`. Promotion requires the predeclared lower
 confidence bound—not only the point estimate—to clear the minimum delta in
-development, exact repeat and disjoint validation. The separate product
+development, exact repeat and disjoint validation. Under a sealed holdout rule
+the first two must show that delta and validation alone must clear the bound.
+Use it only where the repository's policy already allows it. Never propose the
+policy change and the candidate together. The separate product
 guardrail must pass and the claim must match the declared lane.
 
 For rejection:

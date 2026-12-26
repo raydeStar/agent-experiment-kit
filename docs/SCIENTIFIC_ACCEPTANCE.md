@@ -24,12 +24,12 @@ item-set fingerprints. Validation inputs may not overlap development inputs.
 
 ## Decision rule
 
-The v2 analyzer computes paired candidate-minus-baseline differences, reversing
+The analyzer computes paired candidate-minus-baseline differences, reversing
 the sign for lower-is-better metrics. It then calculates a deterministic,
 one-sided bootstrap lower confidence bound using the predeclared sample count,
 confidence level, bootstrap count, and seed.
 
-A phase passes only when:
+Under the default `every-phase` rule, a phase passes only when:
 
 1. its paired sample meets the predeclared minimum size;
 2. both arms pass their row-derived guardrails; and
@@ -38,6 +38,52 @@ A phase passes only when:
 Acceptance additionally requires an unchanged candidate source SHA across all
 runs, exact reproduction, later disjoint validation, product guardrails, lane
 identity, unexposed holdout answers, and immutable Git provenance.
+
+## The holdout rule
+
+The rule above asks development, its repeat and validation to prove the gain
+separately. That is safe and, on a small panel, close to unpassable. A manifest
+sealed with `--decision-rule holdout` (schema v3) divides the work differently:
+
+| Phase | `every-phase` | `holdout` |
+|---|---|---|
+| Development | lower bound reaches the minimum delta | observed difference reaches it |
+| Exact repeat | lower bound reaches it | observed difference reaches it, again |
+| Validation, on unseen items | lower bound reaches it | lower bound reaches it |
+
+Seen items show the gain. Unseen items prove it. Everything else is unchanged:
+the seal, the pairing, the sample size, the guardrails, the order of phases and
+one attempt per arm per phase.
+
+Both rules make the same promise about new items, because both end with the
+same test on them. What the holdout rule gives up is the extra protection of
+passing that test three times. A useless candidate also gets further before it
+fails, so it costs more runs.
+
+The table comes from 1,500 simulated experiments per row through the gate
+itself: 58 pass/fail items per phase, a baseline that solves about nine, 30 of
+every 54 items never solvable, minimum delta 0.02.
+
+| True gain | `every-phase` accepts | `holdout` accepts |
+|---|---|---|
+| None | 0.0% | 0.1% |
+| 1.16 tasks, exactly the minimum delta | 0.1% | 0.6% |
+| 4 tasks | 1.5% | 14% |
+| 6 tasks | 9% | 36% |
+| 8 tasks | 28% | 62% |
+| 12 on development items, none on unseen ones | 1.7% | 1.8% |
+
+The last row is why the phases are not pooled into one bound. A pooled version
+was simulated first. It found honest gains more often, at 78% for six tasks, and
+also accepted 43% of candidates that had only learned their development items.
+
+The repository opts in, not the author. Add the rule to
+`experiments/policy.json`; as with every policy change, a pull request is judged
+by the policy of the branch it targets.
+
+```json
+{ "allowed_decision_rules": ["every-phase", "holdout"] }
+```
 
 ## Trust boundary
 
@@ -63,6 +109,9 @@ evidence fabrication is in scope.
   same items and that no input is counted twice. It cannot know that items were
   left out. Put item-set fingerprints in the sealed configuration snapshot when
   that matters.
+- **The holdout rule leans on the holdout.** Validation is the only phase that
+  proves anything, so a holdout that leaked into the design is no longer caught
+  by two other bounds. Spend each holdout once.
 - **Holdout reuse.** Two experiments may name the same holdout. The gate does
   not track reuse across experiments; retiring a consumed holdout is a
   discipline, not a check.

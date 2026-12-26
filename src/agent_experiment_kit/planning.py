@@ -8,11 +8,12 @@ evidence exists, what its decision rule is able to see.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from itertools import combinations
 from statistics import NormalDist, mean, stdev
 from typing import Any
 
-from .core import PAIRED_PHASES, ContractError
+from .core import DECISION_RULES, EVERY_PHASE, HOLDOUT, PAIRED_PHASES, ContractError
 
 _NORMAL = NormalDist()
 
@@ -135,13 +136,18 @@ def observation_noise(documents: list[dict[str, Any]]) -> dict[str, Any]:
         flips += sum(d != 0 for d in differences)
         gaps.append(abs(math.fsum(differences) / len(differences)))
     compared = len(pairs) * len(item_ids)
+    binary = all(value in (0, 1) for run in runs for _, value in run.values())
+    solved = {i: sum(items[i][1] for items in runs) for i in item_ids}
     return {
         "runs": len(runs),
         "items": len(item_ids),
         "metric_name": documents[0]["metric_name"],
-        "binary_values": all(
-            value in (0, 1) for run in runs for _, value in run.values()
-        ),
+        "binary_values": binary,
+        # Items that cost runs and cannot show a small gain. Only for pass/fail.
+        "never_solved": [i for i in item_ids if binary and solved[i] == 0],
+        "always_solved": [i for i in item_ids if binary and solved[i] == len(runs)],
+        # How often an item could still be solved after failing every run (95%)
+        "never_solved_ceiling": 1 - 0.05 ** (1 / len(runs)),
         "run_means": [
             math.fsum(items[i][1] for i in item_ids) / len(item_ids) for items in runs
         ],
@@ -187,13 +193,22 @@ def plan(
     phases: int = GATED_PHASES,
     *,
     flip_rate: float | None = None,
+    rule: str = EVERY_PHASE,
+    validation_items: int | None = None,
 ) -> dict[str, Any]:
-    """What the paired lower-bound rule can pass at a planned sample size.
+    """What the sealed decision rule can pass at a planned sample size.
 
     A phase passes when the lower confidence bound of the mean paired difference
     reaches `minimum_delta`. The bound is approximated as mean - z * sd / sqrt(n),
     which the gate's bootstrap tracks closely once n is a few dozen items.
+
+    Under the holdout rule only validation is held to that bound. Development and
+    its repeat pass when the observed difference reaches `minimum_delta`.
     """
+    if rule not in DECISION_RULES:
+        raise ContractError(f"unknown decision rule: {rule}")
+    if validation_items is not None and rule != HOLDOUT:
+        raise ContractError("--validation-items needs the holdout decision rule")
     if items < 1:
         raise ContractError("items must be at least 1")
     if (difference_sd is None) == (flip_rate is None):
@@ -276,4 +291,97 @@ def plan(
         result["all_phases_pass"] = one**phases
         result["items_needed_one_phase"] = items_for(target, expected_gain)
         result["items_needed_all_phases"] = items_for(each_phase_target, expected_gain)
+    if rule == HOLDOUT:
+        result.update(
+            _plan_holdout(
+                minimum_delta,
+                z_bound,
+                items,
+                items if validation_items is None else validation_items,
+                (lambda gain: difference_sd_from_flip_rate(flip_rate, gain))
+                if flip_rate is not None
+                else (lambda gain: forecast_sd),
+                target,
+                expected_gain,
+                # A pass/fail metric cannot gain more than one.
+                ceiling=1 - 1e-9 if flip_rate is not None else math.inf,
+            )
+        )
+    return result
+
+
+def _plan_holdout(
+    minimum_delta: float,
+    z_bound: float,
+    items: int,
+    validation_items: int,
+    spread: Callable[[float], float],
+    target: float,
+    expected_gain: float | None,
+    ceiling: float,
+) -> dict[str, Any]:
+    """The same forecast when only unseen items have to prove the gain."""
+    if validation_items < 1:
+        raise ContractError("validation items must be at least 1")
+
+    def shows(gain: float, count: int) -> float:
+        """The observed difference reaches the minimum delta."""
+        return _NORMAL.cdf((gain - minimum_delta) * math.sqrt(count) / spread(gain))
+
+    def proves(gain: float, count: int) -> float:
+        """The lower bound does."""
+        reach = (gain - minimum_delta) * math.sqrt(count) / spread(gain)
+        return _NORMAL.cdf(reach - z_bound)
+
+    def accepted(gain: float, seen: int, unseen: int) -> float:
+        # Development and its repeat, then validation.
+        return shows(gain, seen) ** (GATED_PHASES - 1) * proves(gain, unseen)
+
+    def smallest_gain(chance: Callable[[float], float]) -> float:
+        low, step = minimum_delta, spread(max(minimum_delta, 1e-9)) / 8
+        high = min(low + step, ceiling)
+        while chance(high) < target:
+            if high == ceiling:
+                return high
+            low, step = high, step * 2
+            high = min(low + step, ceiling)
+        for _ in range(50):
+            middle = (low + high) / 2
+            low, high = (middle, high) if chance(middle) < target else (low, middle)
+        return high
+
+    def items_for(chance: Callable[[int], float]) -> int:
+        high = 1
+        while chance(high) < target:
+            high *= 2
+        low = high // 2
+        while high - low > 1:
+            middle = (low + high) // 2
+            low, high = (middle, high) if chance(middle) < target else (low, middle)
+        return high
+
+    result: dict[str, Any] = {
+        "rule": HOLDOUT,
+        "validation_items": validation_items,
+        "full_evaluations": 2 * (items * (GATED_PHASES - 1) + validation_items),
+        "smallest_gain_one_phase": smallest_gain(
+            lambda gain: proves(gain, validation_items)
+        ),
+        "smallest_gain_all_phases": smallest_gain(
+            lambda gain: accepted(gain, items, validation_items)
+        ),
+        # Whatever development showed, and however hard it was tuned.
+        "false_pass_if_no_gain": proves(1e-9, validation_items),
+    }
+    if expected_gain is not None:
+        gain = expected_gain
+        plannable = gain > minimum_delta
+        result["phase_pass"] = proves(gain, validation_items)
+        result["all_phases_pass"] = accepted(gain, items, validation_items)
+        result["items_needed_one_phase"] = (
+            items_for(lambda count: proves(gain, count)) if plannable else None
+        )
+        result["items_needed_all_phases"] = (
+            items_for(lambda count: accepted(gain, count, count)) if plannable else None
+        )
     return result

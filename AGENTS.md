@@ -9,6 +9,9 @@ caller's experiments are judged, so the bar is higher than for ordinary code.
 - Per-item pairing on identical input fingerprints.
 - The lower-confidence-bound decision rule and its predeclared minimum effect
   and minimum sample size.
+- Under the opt-in holdout rule, the same bound on unseen items alone, and the
+  policy check that keeps the choice with the repository. Never pool seen items
+  into that bound.
 - Exact repeat, disjoint validation, lane-scoped claims, and removal of
   rejected runtime code.
 - Immutability of committed run files and artifacts.

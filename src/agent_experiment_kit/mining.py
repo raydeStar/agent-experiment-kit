@@ -14,7 +14,7 @@ from typing import Any
 from .core import ContractError, git_bytes, is_commit_sha, load_json, run_git
 from .item_sets import declarations
 from .ranking import family_key
-from .validation import validate_schema
+from .validation import validate_manifest_schema, validate_schema
 
 Json = dict[str, Any]
 
@@ -376,7 +376,7 @@ def audit_holdouts(root: Path) -> Json:
         name = path.parent.name
         try:
             manifest = load_json(_local(root, path.relative_to(root).as_posix()))
-            if validate_schema(manifest, "experiment-manifest-v2.schema.json"):
+            if validate_manifest_schema(manifest):
                 raise ContractError("invalid manifest")
             holdout = manifest["evaluation"]["holdout"]
             identity = holdout["id"]

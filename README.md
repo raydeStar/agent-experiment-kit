@@ -133,7 +133,9 @@ step with its commands, files and rules. Terms are defined in the
   same items with the same inputs.
 - **The gain clears a bound.** A phase passes only when the lower confidence
   bound of the paired difference reaches the minimum delta, at the minimum
-  sample size. A point estimate alone is never enough.
+  sample size. A point estimate alone is never enough. Small panels can opt in
+  to [the holdout rule](docs/SCIENTIFIC_ACCEPTANCE.md#the-holdout-rule), where
+  only unseen items carry that burden.
 - **It happened twice, then held.** Acceptance needs the development run, an
   exact repeat on the same items at the same commit, and a validation run on a
   disjoint holdout, in that order, plus a product-guardrail run.
@@ -231,6 +233,7 @@ harnesses, so the two install side by side.
 | [Glossary](docs/GLOSSARY.md) | Every term used here |
 
 Schemas: [manifest](schemas/experiment-manifest-v2.schema.json),
+[manifest for the holdout rule](schemas/experiment-manifest-v3.schema.json),
 [run file](schemas/run-result-v2.schema.json),
 [observations](schemas/observations-v1.schema.json).
 

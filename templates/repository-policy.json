@@ -4,6 +4,7 @@
     "src/**",
     "app/**"
   ],
+  "allowed_decision_rules": ["every-phase"],
   "allowed_claim_lanes": [
     "model-capacity",
     "harness-capability",

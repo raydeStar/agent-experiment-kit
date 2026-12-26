@@ -80,6 +80,11 @@ aek --repository-root . init \
   --rollback "Remove the verifier path and restore the baseline route."
 ```
 
+On a small panel, consider `--decision-rule holdout`. It lets development and its
+repeat show the gain and leaves the proof to unseen items. The repository's
+policy must allow it. See
+[the holdout rule](SCIENTIFIC_ACCEPTANCE.md#the-holdout-rule).
+
 In PowerShell, end each line with a backtick instead of a backslash.
 `aek init --help` describes every option.
 
@@ -171,6 +176,8 @@ Run the phases in this order.
 | `product-guardrail` | candidate | your regression suite | every guardrail passes |
 
 The first three are the gated phases: each is judged by the confidence bound.
+Under the holdout rule the first two are judged on the observed difference
+instead, and `aek compare` reports which was used as `judged_on`.
 The fourth is pass or fail. Stop at the first phase that does not pass. In
 particular, do not run validation unless the exact repeat passed: the gate
 treats that as misuse of the holdout.

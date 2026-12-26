@@ -11,6 +11,10 @@ to `experiments/policy.json`. Replace the example `protected_runtime_paths`
 with the source and configuration globs whose behavior may not merge without
 an accepted experiment.
 
+`allowed_decision_rules` says which acceptance rules your repository honors. The
+default is `every-phase` alone. Add `holdout` to accept experiments sealed with
+[the holdout rule](SCIENTIFIC_ACCEPTANCE.md#the-holdout-rule).
+
 Without a policy file nothing is protected: the gate still validates every
 experiment in the repository, but it does not block other changes.
 

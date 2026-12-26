@@ -9,8 +9,12 @@ from typing import Any
 
 from . import __version__
 from .core import (
+    DECISION_RULES,
+    EVERY_PHASE,
+    HOLDOUT,
     PAIRED_PHASES,
     ContractError,
+    decision_rule,
     load_json,
     manifest_digest,
     parse_time,
@@ -34,8 +38,10 @@ from .validation import (
     frontier_candidates,
     load_policy,
     load_policy_at,
+    rule_error,
     validate_changed_runtime,
     validate_manifest,
+    validate_manifest_schema,
     validate_schema,
 )
 
@@ -104,8 +110,9 @@ def command_init(args: argparse.Namespace) -> int:
             "configuration still contains template placeholders: "
             + ", ".join(placeholders)
         )
+    schema_version, method = DECISION_RULES[args.decision_rule]
     manifest = {
-        "schema_version": "2.0",
+        "schema_version": schema_version,
         "id": args.id,
         "revision": 1,
         "status": "planned",
@@ -127,7 +134,7 @@ def command_init(args: argparse.Namespace) -> int:
                 "direction": args.direction,
                 "minimum_delta": args.minimum_delta,
                 "analysis": {
-                    "method": "paired-bootstrap-lower-bound",
+                    "method": method,
                     "confidence_level": args.confidence_level,
                     "minimum_sample_size": args.minimum_sample_size,
                     "bootstrap_samples": args.bootstrap_samples,
@@ -149,8 +156,10 @@ def command_init(args: argparse.Namespace) -> int:
         "verdict": None,
     }
     manifest["preregistration"]["digest"] = manifest_digest(manifest)
+    if disallowed := rule_error(manifest, load_policy(root)):
+        raise ContractError(disallowed)
     # Refuse to seal what `validate` would reject a moment later.
-    schema_errors = validate_schema(manifest, "experiment-manifest-v2.schema.json")
+    schema_errors = validate_manifest_schema(manifest)
     if schema_errors:
         raise ContractError(
             "refusing to seal an invalid manifest: " + "; ".join(schema_errors)
@@ -489,6 +498,13 @@ def command_noise(args: argparse.Namespace) -> int:
                 f"Two identical runs disagree on {100 * noise['flip_rate']:.1f}% of "
                 f"items; the paired difference has sd {noise['difference_sd']:.3f}."
             )
+        if noise["never_solved"]:
+            lines.append(
+                f"{len(noise['never_solved'])} items failed every run. After "
+                f"{noise['runs']} runs such an item could still be solved up to "
+                f"{100 * noise['never_solved_ceiling']:.0f}% of the time. "
+                "See docs/PLANNING.md before leaving any out."
+            )
         if noise["binary_values"]:
             lines.append(
                 f"For a pass/fail metric use: aek plan --flip-rate {noise['flip_rate']:.8g} "
@@ -506,11 +522,13 @@ def command_plan(args: argparse.Namespace) -> int:
     minimum_delta = args.minimum_delta
     confidence_level = args.confidence_level
     items = args.items
+    rule = args.decision_rule
     if args.id:
         root = Path(args.repository_root).resolve()
-        metric = load_json(_manifest_path(root, args.id))["evaluation"][
-            "primary_metric"
-        ]
+        manifest = load_json(_manifest_path(root, args.id))
+        metric = manifest["evaluation"]["primary_metric"]
+        if rule is None:
+            rule = decision_rule(manifest)
         if minimum_delta is None:
             minimum_delta = float(metric["minimum_delta"])
         if confidence_level is None:
@@ -529,8 +547,12 @@ def command_plan(args: argparse.Namespace) -> int:
         expected_gain=args.expected_gain,
         target=args.target,
         flip_rate=args.flip_rate,
+        rule=rule or EVERY_PHASE,
+        validation_items=args.validation_items,
     )
     times = round(100 * args.target)
+    holdout = rule == HOLDOUT
+    one_phase = "Validation" if holdout else "One phase"
     lines = [
         (
             f"Rule: lower {100 * confidence_level:g}% bound of the paired difference "
@@ -538,7 +560,7 @@ def command_plan(args: argparse.Namespace) -> int:
             f"(difference sd {result['difference_sd']:.3f})."
         ),
         (
-            f"One phase passes {times} times in 100 only if the true gain is at "
+            f"{one_phase} passes {times} times in 100 only if the true gain is at "
             f"least {result['smallest_gain_one_phase']:.3f}."
         ),
         (
@@ -546,13 +568,21 @@ def command_plan(args: argparse.Namespace) -> int:
             f"the true gain is at least {result['smallest_gain_all_phases']:.3f}."
         ),
         (
-            f"With no true gain, one phase passes "
+            f"With no true gain, {one_phase.lower()} passes "
             f"{100 * result['false_pass_if_no_gain']:.2f}% of the time."
         ),
     ]
+    if holdout:
+        lines.insert(
+            1,
+            (
+                f"Holdout rule: development and its repeat must show that delta; "
+                f"{result['validation_items']} unseen items must prove it with the bound."
+            ),
+        )
     if args.expected_gain is not None:
         lines.append(
-            f"Expected gain {args.expected_gain:g}: one phase passes "
+            f"Expected gain {args.expected_gain:g}: {one_phase.lower()} passes "
             f"{100 * result['phase_pass']:.1f}% of the time, all "
             f"{result['phases']} about {100 * result['all_phases_pass']:.1f}%."
         )
@@ -564,7 +594,7 @@ def command_plan(args: argparse.Namespace) -> int:
         else:
             lines.append(
                 f"To pass {times} times in 100 at that gain, plan "
-                f"{result['items_needed_one_phase']} items for one phase, or "
+                f"{result['items_needed_one_phase']} items for {one_phase.lower()}, or "
                 f"{result['items_needed_all_phases']} for all {result['phases']}."
             )
     lines.append(
@@ -653,6 +683,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         required=True,
         help="smallest improvement worth accepting, in the metric's units",
+    )
+    init.add_argument(
+        "--decision-rule",
+        choices=list(DECISION_RULES),
+        default=EVERY_PHASE,
+        help="every-phase: each paired phase must prove the gain. holdout: "
+        "development and its repeat must show it, unseen items must prove it",
     )
     init.add_argument(
         "--confidence-level",
@@ -817,6 +854,16 @@ def build_parser() -> argparse.ArgumentParser:
     planner.add_argument("--minimum-delta", type=float)
     planner.add_argument("--confidence-level", type=float)
     planner.add_argument("--items", type=int, help="paired items per phase")
+    planner.add_argument(
+        "--decision-rule",
+        choices=list(DECISION_RULES),
+        help="defaults to the manifest's rule, or every-phase",
+    )
+    planner.add_argument(
+        "--validation-items",
+        type=int,
+        help="with the holdout rule: unseen items, if more than --items",
+    )
     planner.add_argument(
         "--difference-sd",
         type=float,
