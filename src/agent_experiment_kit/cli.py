@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .choosing import choose
 from .core import (
     DECISION_RULES,
     EVERY_PHASE,
@@ -25,7 +26,7 @@ from .core import (
     write_json,
 )
 from .discovery import add_discovery_commands
-from .item_sets import KEY, check_items, declarations
+from .item_sets import KEY, check_items, declarations, read_item_set, shared_items
 from .planning import (
     count_screen,
     observation_noise,
@@ -34,8 +35,10 @@ from .planning import (
     score_spread,
 )
 from .validation import (
+    DEFAULT_POLICY,
     accepted_runtime_frontier,
     frontier_candidates,
+    holdout_rule_errors,
     load_policy,
     load_policy_at,
     rule_error,
@@ -52,6 +55,7 @@ def _manifest_path(root: Path, experiment_id: str) -> Path:
 
 PLACEHOLDER_PREFIX = "replace-with"
 SMALL_SAMPLE = 30
+FEW_REPEATS = 5
 EVIDENCE_ATTRIBUTES = (
     "# Evidence is hashed byte for byte. Never let git convert its line endings.\n"
     "* -text\n"
@@ -78,14 +82,23 @@ def command_init(args: argparse.Namespace) -> int:
     if path.exists():
         raise ContractError(f"experiment already exists: {path}")
     configuration_snapshot = load_json(Path(args.configuration_file).resolve())
-    declared = {
-        phase: digest
-        for phase, digest in (
+    item_sets = {
+        phase: read_item_set(value)
+        for phase, value in (
             ("development", args.development_item_set),
             ("validation", args.validation_item_set),
         )
-        if digest is not None
+        if value is not None
     }
+    declared = {phase: digest for phase, (digest, _) in item_sets.items()}
+    if len(item_sets) == 2 and shared_items(*(rows for _, rows in item_sets.values())):
+        raise ContractError("development and validation item sets share an item")
+    for phase, (_, rows) in item_sets.items():
+        if rows and len(rows) < args.minimum_sample_size:
+            raise ContractError(
+                f"the {phase} item set has {len(rows)} items, below the minimum "
+                f"sample size of {args.minimum_sample_size}: it could never pass"
+            )
     if declared:
         if KEY in configuration_snapshot:
             raise ContractError(
@@ -164,6 +177,8 @@ def command_init(args: argparse.Namespace) -> int:
         raise ContractError(
             "refusing to seal an invalid manifest: " + "; ".join(schema_errors)
         )
+    if weak := holdout_rule_errors(manifest):
+        raise ContractError("; ".join(weak))
     if (root / ".git").exists():
         try:
             run_git(root, "cat-file", "-e", f"{args.baseline_sha}^{{commit}}")
@@ -299,6 +314,16 @@ def command_validate(args: argparse.Namespace) -> int:
         raise ContractError(f"repository root is not a directory: {root}")
     policy = load_policy(root)
     manifests = _find_manifests(root, args.id)
+    # A pull request is judged by the policy of the branch it targets, so it
+    # cannot remove its own protection. A repository adopting a policy for the
+    # first time has none at the base, and the new one applies, except that no
+    # pull request may allow itself an easier decision rule.
+    base_policy = None
+    if args.changed_base:
+        base_policy = load_policy_at(root, args.changed_base) or {
+            **policy,
+            "allowed_decision_rules": DEFAULT_POLICY["allowed_decision_rules"],
+        }
     failures = 0
     loaded = []
     for path in manifests:
@@ -311,7 +336,7 @@ def command_validate(args: argparse.Namespace) -> int:
     repository_wide = bool(args.git_provenance) and not args.id
     frontier = accepted_runtime_frontier(root, loaded) if repository_wide else {}
     superseding = frontier_candidates(root, loaded) if repository_wide else None
-    for path, _ in loaded:
+    for path, manifest in loaded:
         errors = validate_manifest(
             path,
             repository_root=root,
@@ -322,6 +347,8 @@ def command_validate(args: argparse.Namespace) -> int:
             ),
             superseding_candidates=superseding,
         )
+        if base_policy and not errors and (early := rule_error(manifest, base_policy)):
+            errors = [f"at the pull request's base: {early}. Merge that change first"]
         if errors:
             failures += 1
             print(f"FAIL {path}")
@@ -329,11 +356,7 @@ def command_validate(args: argparse.Namespace) -> int:
                 print(f"  - {error}")
         else:
             print(f"PASS {path}")
-    if args.changed_base:
-        # A pull request is judged by the policy of the branch it targets, so it
-        # cannot remove its own protection. A repository adopting a policy for
-        # the first time has none at the base, and the new one applies.
-        base_policy = load_policy_at(root, args.changed_base) or policy
+    if base_policy:
         changed_errors = validate_changed_runtime(
             root, loaded, args.changed_base, base_policy
         )
@@ -518,6 +541,54 @@ def command_noise(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_choose(args: argparse.Namespace) -> int:
+    scores: dict[str, list[float]] = {}
+    for name, *values in args.scores:
+        if name in scores:
+            raise ContractError(f"{name}: give all its scores after one --scores")
+        try:
+            scores[name] = [float(value) for value in values]
+        except ValueError as exc:
+            raise ContractError(f"{name}: scores must be numbers: {exc}") from exc
+    result = choose(scores, args.baseline, args.direction)
+    width = max(len("version"), *map(len, scores))
+    lines = [f"{'version':{width}}  runs     mean     lead  lead - 1 standard error"]
+    lines += [
+        f"{row['version']:{width}}  {row['runs']:4}  {row['mean']:7.4g}  "
+        + (
+            "   (baseline)"
+            if row["version"] == args.baseline
+            else f"{row['lead']:+7.3g}  {row['cautious_lead']:+7.3g}"
+        )
+        for row in result["versions"]
+    ]
+    lines.append(
+        f"One version varies by {result['run_sd']:.3g} (sd) from run to run. If all "
+        "versions were equal, scores this far apart would come up "
+        f"{100 * result['chance_if_all_equal']:.0f}% of the time."
+    )
+    if result["carry_forward"] == args.baseline:
+        lines.append(
+            f"Keep {args.baseline}: nothing leads it by more than one standard error. "
+            "If a part was measured to work better, that may still decide."
+        )
+    else:
+        lines.append(
+            f"Carry forward {result['carry_forward']}. Expect less than its measured "
+            f"{result['lead']:+.3g}: the best of several is partly luck. Proving "
+            f"{result['cautious_lead']:+.3g} takes about "
+            f"{result['runs_each_to_prove']} new run(s) of each."
+        )
+    if result["repeats"] < FEW_REPEATS:
+        lines.append(
+            f"The run-to-run spread rests on only {result['repeats']} repeated run(s), "
+            "so all of this is rough. Repeat a version before relying on it."
+        )
+    lines.append("This is a choice for the next step. It is not evidence of a gain.")
+    _emit(result, lines, args.json)
+    return 0
+
+
 def command_plan(args: argparse.Namespace) -> int:
     minimum_delta = args.minimum_delta
     confidence_level = args.confidence_level
@@ -632,10 +703,14 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--id", required=True, help="experiment id, exp-<name>")
     init.add_argument(
         "--development-item-set",
-        help="expected development and exact repeat item-set SHA-256",
+        help="development and exact repeat items: a JSON file or an item-set "
+        "SHA-256. Required by the holdout rule",
     )
     init.add_argument(
-        "--validation-item-set", help="expected validation item-set SHA-256"
+        "--validation-item-set",
+        help="unseen items: a JSON file of ids and input fingerprints, or an "
+        "item-set SHA-256. Required by the holdout rule, which also needs item ids "
+        "that no earlier run used",
     )
     init.add_argument(
         "--claim-scope",
@@ -844,6 +919,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     noise.add_argument("--json", action="store_true")
     noise.set_defaults(func=command_noise)
+
+    chooser = subparsers.add_parser(
+        "choose", help="pick the version to carry forward when nothing is proven"
+    )
+    chooser.add_argument(
+        "--scores",
+        nargs="+",
+        action="append",
+        required=True,
+        metavar=("VERSION", "SCORE"),
+        help="a version and all its scores; repeat for each version",
+    )
+    chooser.add_argument("--baseline", required=True, help="the version you have now")
+    chooser.add_argument("--direction", choices=["higher", "lower"], default="higher")
+    chooser.add_argument("--json", action="store_true")
+    chooser.set_defaults(func=command_choose)
 
     planner = subparsers.add_parser(
         "plan", help="check whether a planned test can pass the lower-bound rule"

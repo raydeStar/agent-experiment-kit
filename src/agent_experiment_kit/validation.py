@@ -37,6 +37,9 @@ DEFAULT_POLICY: dict[str, Any] = {
     "protected_runtime_paths": [],
 }
 ACCEPTED = {"benchmark-qualified", "contract-verified"}
+# The holdout rule proves the gain once, so its one proof may not be a weak one.
+HOLDOUT_MINIMUM_CONFIDENCE = 0.9
+HOLDOUT_MINIMUM_ITEMS = 20
 POLICY_PATH = "experiments/policy.json"
 
 
@@ -82,6 +85,39 @@ def rule_error(manifest: dict[str, Any], policy: dict[str, Any]) -> str | None:
     )
 
 
+def holdout_rule_errors(manifest: dict[str, Any]) -> list[str]:
+    """What the holdout rule needs in the seal, beyond the schema.
+
+    Every gap here was used to get bad evidence accepted. Without sealed item sets
+    the losing items can be left out afterwards, or the run stopped while it is
+    ahead. The other rule asks for the same proof three times and is unchanged.
+    """
+    if decision_rule(manifest) != HOLDOUT:
+        return []
+    errors = []
+    try:
+        declared = item_declarations(manifest["configuration"]["snapshot"])
+    except ContractError:
+        declared = {}  # reported by the caller
+    if missing := {"development", "validation"} - set(declared):
+        errors.append(
+            "the holdout rule needs both item sets sealed; missing: "
+            + ", ".join(sorted(missing))
+        )
+    analysis = manifest["evaluation"]["primary_metric"]["analysis"]
+    if float(analysis["confidence_level"]) < HOLDOUT_MINIMUM_CONFIDENCE:
+        errors.append(
+            "the holdout rule needs a confidence level of at least "
+            f"{HOLDOUT_MINIMUM_CONFIDENCE:g}"
+        )
+    if int(analysis["minimum_sample_size"]) < HOLDOUT_MINIMUM_ITEMS:
+        errors.append(
+            "the holdout rule needs a minimum sample size of at least "
+            f"{HOLDOUT_MINIMUM_ITEMS}"
+        )
+    return errors
+
+
 def load_policy(repository_root: Path) -> dict[str, Any]:
     path = repository_root / POLICY_PATH
     if not path.exists():
@@ -125,14 +161,19 @@ def _checked_policy(policy: dict[str, Any]) -> dict[str, Any]:
     )
     if not isinstance(merged["protected_runtime_paths"], list):
         raise ContractError("experiment policy protected_runtime_paths must be a list")
-    if not isinstance(merged["allowed_claim_lanes"], list) or not set(
-        merged["allowed_claim_lanes"]
-    ).issubset(LANES):
+    lanes = merged["allowed_claim_lanes"]
+    if not isinstance(lanes, list) or any(
+        not isinstance(lane, str) or lane not in LANES for lane in lanes
+    ):
         raise ContractError(
             "experiment policy allowed_claim_lanes contains an invalid lane"
         )
     rules = merged["allowed_decision_rules"]
-    if not isinstance(rules, list) or not rules or set(rules) - set(DECISION_RULES):
+    if (
+        not isinstance(rules, list)
+        or not rules
+        or any(not isinstance(r, str) or r not in DECISION_RULES for r in rules)
+    ):
         raise ContractError(
             "experiment policy allowed_decision_rules must list "
             + " or ".join(DECISION_RULES)
@@ -338,6 +379,7 @@ def _paired_statistics(
     result["lower_confidence_bound"] = samples[index]
     threshold = float(manifest["evaluation"]["primary_metric"]["minimum_delta"])
     judged = result["lower_confidence_bound"]
+    reached = judged >= threshold
     if decision_rule(manifest) == HOLDOUT:
         # Development items may have shaped the candidate, so their bound proves
         # nothing about new items. They only have to show the gain; the holdout
@@ -346,10 +388,12 @@ def _paired_statistics(
         result["judged_on"] = "delta" if shown_only else "lower_confidence_bound"
         if shown_only:
             judged = result["delta"]
+            # 0.7 - 0.6 is a hair under 0.1 in floating point. It still shows 0.1.
+            reached = judged >= threshold or math.isclose(
+                judged, threshold, rel_tol=1e-9
+            )
     result["passed"] = (
-        baseline["guardrails_passed"]
-        and candidate["guardrails_passed"]
-        and judged >= threshold
+        baseline["guardrails_passed"] and candidate["guardrails_passed"] and reached
     )
     return result, errors
 
@@ -367,6 +411,35 @@ def analyze_phases(
         )
         errors.extend(phase_errors)
     return reports, errors
+
+
+def _why_not_unseen(
+    runs: list[dict[str, Any]],
+    observations: dict[str, dict[str, tuple[str, float]]],
+    development_passed: bool,
+) -> str | None:
+    """Why validation cannot carry the proof alone, under the holdout rule.
+
+    This fails the phase and is no evidence error, so the experiment can still be
+    closed as rejected, inconclusive or blocked.
+    """
+    if not development_passed:
+        return "the unseen items were run although development had not passed"
+    unseen_runs = [run for run in runs if run["phase"] == "validation"]
+    if not unseen_runs:
+        return None
+    began = min(parse_time(run["started_at"]) for run in unseen_runs)
+    seen: dict[str, str] = {}
+    for run in runs:
+        if run["phase"] != "validation" and parse_time(run["started_at"]) < began:
+            for item, (fingerprint, _) in observations.get(run["id"], {}).items():
+                seen[item] = seen[fingerprint] = run["phase"]
+    for run in unseen_runs:
+        for item, (fingerprint, _) in sorted(observations.get(run["id"], {}).items()):
+            # A trailing space changes an input's fingerprint, but not its item id.
+            if phase := seen.get(item) or seen.get(fingerprint):
+                return f"{item} is not unseen: its id or input was in the {phase} run"
+    return None
 
 
 def validate_manifest(
@@ -408,6 +481,7 @@ def validate_manifest(
         errors.append(f"unsupported lane under repository policy: {manifest['lane']}")
     if disallowed := rule_error(manifest, active_policy):
         errors.append(disallowed)
+    errors.extend(holdout_rule_errors(manifest))
     if (
         manifest["claim_scope"] == "benchmark-uplift"
         and float(manifest["evaluation"]["primary_metric"]["minimum_delta"]) <= 0
@@ -502,6 +576,11 @@ def validate_manifest(
 
     reports, analysis_errors = analyze_phases(manifest, runs, observations)
     errors.extend(analysis_errors)
+
+    if decision_rule(manifest) == HOLDOUT and times_valid:
+        note = _why_not_unseen(runs, observations, reports["development"]["passed"])
+        if note and reports["validation"]["passed"]:
+            reports["validation"].update(passed=False, note=note)
 
     phase_windows: dict[str, tuple[Any, Any]] = {}
     for phase in PAIRED_PHASES:

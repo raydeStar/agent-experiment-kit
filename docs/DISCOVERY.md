@@ -3,10 +3,13 @@
 > Find the most promising idea in this project. Use the evidence we have,
 > try to disprove the best idea cheaply and tell me when to stop.
 
-The [skill](../skills/evidence-first-experiments/SKILL.md) handles that
-request. It can start after a failed screen or when the next idea is unclear.
-It reasons about mechanisms, reads eligible traces and writes the small JSON
-plan itself. The CLI inventories data, applies explicit tradeoffs and replays
+**Experimental.** The ranking weights below are invented, and nothing yet shows that
+they pick better ideas than reading the failures does. The
+[skill](../skills/evidence-first-experiments/SKILL.md) finds and tests ideas without
+these commands ([why](METHODS.md#taken-out-of-the-skill-and-why)).
+
+An agent reasons about mechanisms, reads eligible traces and writes the small JSON
+plan. The CLI inventories data, applies explicit tradeoffs and replays
 the decision. Nothing here launches a model, runs a proposed command, opens a
 network connection, changes a candidate or authorizes a benchmark.
 
@@ -285,7 +288,10 @@ a checkpoint.
 ## Check item identity
 
 `aek init --development-item-set SHA256 --validation-item-set SHA256`
-accepts either or both optional digests in addition to the usual arguments.
+accepts either or both in addition to the usual arguments. The holdout rule needs both.
+Each may also be a JSON file: an observations document, or
+`{"items": [{"item_id": "...", "input_fingerprint": "..."}]}`. Given two files, `init`
+also refuses sets that share an item id or an input.
 Use the SHA-256 of the canonical JSON array of `item_id` and
 `input_fingerprint` objects sorted by item ID. Use an authorized custodian's
 digest for withheld items. No raw holdout access is needed. The reserved
