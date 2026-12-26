@@ -14,6 +14,15 @@ LANES = {"model-capacity", "harness-capability", "product-quality"}
 PAIRED_PHASES = ("development", "exact-repeat", "validation")
 PHASES = {*PAIRED_PHASES, "product-guardrail"}
 
+# Which phases have to prove the gain. The rule is sealed with the manifest.
+EVERY_PHASE = "every-phase"
+HOLDOUT = "holdout"
+# rule -> (manifest schema version, sealed analysis method)
+DECISION_RULES = {
+    EVERY_PHASE: ("2.0", "paired-bootstrap-lower-bound"),
+    HOLDOUT: ("3.0", "holdout-lower-bound"),
+}
+
 _COMMIT_SHA = re.compile("[0-9a-f]{40}")
 _TIMESTAMP = re.compile(
     "([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt ]"
@@ -32,6 +41,12 @@ def canonical_json(value: Any) -> str:
 
 def sha256_json(value: Any) -> str:
     return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
+
+
+def decision_rule(manifest: dict[str, Any]) -> str:
+    """The sealed rule. Anything that is not the holdout method is the strict rule."""
+    method = manifest["evaluation"]["primary_metric"]["analysis"].get("method")
+    return HOLDOUT if method == DECISION_RULES[HOLDOUT][1] else EVERY_PHASE
 
 
 def is_commit_sha(value: Any) -> bool:

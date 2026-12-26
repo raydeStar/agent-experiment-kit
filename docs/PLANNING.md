@@ -66,6 +66,27 @@ uncertainty lies in which items the slice contains, and the gate's bootstrap
 already accounts for that; plan with the spread of a real paired difference
 from an earlier experiment, or with `--flip-rate`.
 
+### Items that never move
+
+`aek noise` counts items that failed every run and lists them in `--json`. They
+cost runs in both arms and hide small gains. In the
+[case study](CASE_STUDY_NOISY_INSTRUMENT.md) they were 30 of 54.
+
+Leaving them out is allowed before the seal and easy to get wrong:
+
+- **Choose from baseline runs only.** Selecting on a candidate's results
+  selects its luck.
+- **Have enough runs.** An item that failed five times in five could still be
+  solved 45% of the time. After 20 runs the ceiling is about 14%.
+- **Keep a few in.** A candidate may unlock what the baseline never solved, and
+  that is often the best thing it can do.
+- **Say so in the claim.** The gain is then a gain on items the baseline
+  sometimes solves. Seal the item sets with `--development-item-set` and
+  `--validation-item-set`.
+
+Choose the holdout the same way, from pass/fail history alone. Reading its
+traces to decide consumes it.
+
 ### When only totals are visible
 
 Some targets return one number per run and no per-item detail, for example a
@@ -119,6 +140,24 @@ Read it as a decision:
 Set `--minimum-sample-size` from this plan when you run `aek init`. After
 sealing, `aek plan --id <experiment>` reads the sealed minimum delta,
 confidence level and sample size back from the manifest.
+
+### The holdout rule
+
+```
+aek plan --decision-rule holdout --minimum-delta 0.02 --items 58 --flip-rate 0.137 --expected-gain 0.1034
+```
+
+Same items, same total runs. For a gain of six tasks in 58, the forecast of
+passing all three phases goes from 6% under `every-phase` to 33%. The
+[rule and its limits](SCIENTIFIC_ACCEPTANCE.md#the-holdout-rule) are in the
+acceptance contract.
+
+Only unseen items prove the gain here, so that is where extra runs pay. Give the
+holdout more items with `--validation-items`. When there are no more, a fixed
+number of attempts per item also helps: record each item's **mean** over the
+attempts, for both arms, and seal the number of attempts in the configuration.
+Any-of-k is not a mean and is never the sealed metric. Measure the spread again
+on those means and plan with `--difference-sd`.
 
 ### Pass/fail outcomes
 

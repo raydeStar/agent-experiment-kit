@@ -453,7 +453,7 @@ def test_timestamps_without_a_timezone_are_refused(text: object) -> None:
 def test_schemas_ship_inside_the_package_and_match_the_published_copies() -> None:
     published = Path(__file__).resolve().parents[1] / "schemas"
     names = sorted(path.name for path in published.glob("*.json"))
-    assert len(names) == 3
+    assert len(names) == 4
     for name in names:
         packaged = schema_path(name)
         assert packaged.parent.name == "schemas"

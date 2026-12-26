@@ -21,6 +21,11 @@ improved) or `contract-hardening` (a deterministic contract now holds).
 prompts, tools, settings and anything else that shapes agent behavior. Every
 run must carry the sealed one.
 
+**Decision rule.** Which phases must prove the gain. `every-phase`, the default,
+holds development, its repeat and validation each to the lower confidence bound.
+`holdout` asks the first two to show the gain and unseen items to prove it. The
+rule is sealed, and the repository's policy says which are allowed.
+
 **Development slice.** The item set used for the development and exact-repeat
 phases. It may be public or already seen.
 
@@ -30,8 +35,8 @@ phases. It may be public or already seen.
 commit. It shows the development result was not a lucky draw.
 
 **Gate.** The check that decides whether evidence supports a verdict. The word
-is also used for the CI job that runs it. A "gated phase" is a phase judged by
-the confidence bound.
+is also used for the CI job that runs it. A "gated phase" is one of the three
+paired phases a candidate must pass.
 
 **Guardrail.** A boundary the candidate must not cross, recorded per item as
 `guardrails_passed`. Guardrails say what the change must not do; the metric
@@ -74,8 +79,8 @@ guardrails passed.
 baseline's. The decision rule works on these differences.
 
 **Phase.** A stage of evidence: `development`, `exact-repeat`, `validation` or
-`product-guardrail`. The first three are gated by the confidence bound; the
-fourth is pass or fail.
+`product-guardrail`. The first three are gated by the decision rule; the fourth
+is pass or fail.
 
 **Probe.** A reversible diagnostic on public or already-consumed inputs.
 It informs the next decision. A fixed count can be checked with `aek screen`.

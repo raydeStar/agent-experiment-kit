@@ -11,10 +11,14 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from .core import (
+    DECISION_RULES,
+    EVERY_PHASE,
+    HOLDOUT,
     LANES,
     PAIRED_PHASES,
     ContractError,
     added_in_commit,
+    decision_rule,
     is_commit_sha,
     load_json,
     manifest_digest,
@@ -28,6 +32,8 @@ from .item_sets import declarations as item_declarations
 
 DEFAULT_POLICY: dict[str, Any] = {
     "allowed_claim_lanes": sorted(LANES),
+    # The repository chooses the rule, not the author of the candidate.
+    "allowed_decision_rules": [EVERY_PHASE],
     "protected_runtime_paths": [],
 }
 ACCEPTED = {"benchmark-qualified", "contract-verified"}
@@ -57,6 +63,23 @@ def validate_schema(instance: dict[str, Any], name: str) -> list[str]:
             validator.iter_errors(instance), key=lambda item: list(item.absolute_path)
         )
     ]
+
+
+def validate_manifest_schema(manifest: dict[str, Any]) -> list[str]:
+    """Check a manifest against the schema version it declares."""
+    version = "v3" if manifest.get("schema_version") == "3.0" else "v2"
+    return validate_schema(manifest, f"experiment-manifest-{version}.schema.json")
+
+
+def rule_error(manifest: dict[str, Any], policy: dict[str, Any]) -> str | None:
+    """Why this repository does not accept the manifest's decision rule, if so."""
+    rule = decision_rule(manifest)
+    if rule in policy.get("allowed_decision_rules", [EVERY_PHASE]):
+        return None
+    return (
+        f"decision rule not allowed by repository policy: {rule}. "
+        f"Add it to allowed_decision_rules in {POLICY_PATH} to opt in"
+    )
 
 
 def load_policy(repository_root: Path) -> dict[str, Any]:
@@ -107,6 +130,12 @@ def _checked_policy(policy: dict[str, Any]) -> dict[str, Any]:
     ).issubset(LANES):
         raise ContractError(
             "experiment policy allowed_claim_lanes contains an invalid lane"
+        )
+    rules = merged["allowed_decision_rules"]
+    if not isinstance(rules, list) or not rules or set(rules) - set(DECISION_RULES):
+        raise ContractError(
+            "experiment policy allowed_decision_rules must list "
+            + " or ".join(DECISION_RULES)
         )
     return merged
 
@@ -308,10 +337,19 @@ def _paired_statistics(
     index = max(0, min(len(samples) - 1, math.floor(tail * len(samples))))
     result["lower_confidence_bound"] = samples[index]
     threshold = float(manifest["evaluation"]["primary_metric"]["minimum_delta"])
+    judged = result["lower_confidence_bound"]
+    if decision_rule(manifest) == HOLDOUT:
+        # Development items may have shaped the candidate, so their bound proves
+        # nothing about new items. They only have to show the gain; the holdout
+        # has to prove it, alone.
+        shown_only = phase != "validation"
+        result["judged_on"] = "delta" if shown_only else "lower_confidence_bound"
+        if shown_only:
+            judged = result["delta"]
     result["passed"] = (
         baseline["guardrails_passed"]
         and candidate["guardrails_passed"]
-        and result["lower_confidence_bound"] >= threshold
+        and judged >= threshold
     )
     return result, errors
 
@@ -346,7 +384,7 @@ def validate_manifest(
         comparison.clear()
     errors: list[str] = []
     manifest = load_json(manifest_path)
-    errors.extend(validate_schema(manifest, "experiment-manifest-v2.schema.json"))
+    errors.extend(validate_manifest_schema(manifest))
     if errors:
         return errors
     root = repository_root or manifest_path.parents[2]
@@ -368,6 +406,8 @@ def validate_manifest(
         errors.append("configuration fingerprint does not match its frozen snapshot")
     if manifest["lane"] not in active_policy["allowed_claim_lanes"]:
         errors.append(f"unsupported lane under repository policy: {manifest['lane']}")
+    if disallowed := rule_error(manifest, active_policy):
+        errors.append(disallowed)
     if (
         manifest["claim_scope"] == "benchmark-uplift"
         and float(manifest["evaluation"]["primary_metric"]["minimum_delta"]) <= 0
@@ -760,7 +800,7 @@ def _accepted_candidate(
     Returns None unless the manifest and its run files are schema-valid. Their
     contents reach git as arguments, so nothing unchecked may pass this point.
     """
-    if validate_schema(manifest, "experiment-manifest-v2.schema.json"):
+    if validate_manifest_schema(manifest):
         return None
     if (manifest.get("verdict") or {}).get("decision") not in ACCEPTED:
         return None
@@ -873,6 +913,8 @@ def validate_changed_runtime(
         if accepted is None:
             continue
         if manifest["repository"]["baseline_sha"] != merge_base:
+            continue
+        if rule_error(manifest, policy):
             continue
         candidate_sha, _ = accepted
         for relative in manifest["candidate"]["runtime_paths"]:

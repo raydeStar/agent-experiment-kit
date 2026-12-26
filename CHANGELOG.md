@@ -4,6 +4,21 @@
 
 Added
 
+- The holdout decision rule: `aek init --decision-rule holdout`. Development and
+  its repeat must show the minimum delta, and unseen items alone must prove it
+  with the lower bound. On a 58-item panel it accepts a true six-task gain about
+  36% of the time, where the default rule accepts 9%. Both accept a candidate
+  that only learned its development items about 2% of the time.
+  [The rule, its cost and its limits](docs/SCIENTIFIC_ACCEPTANCE.md#the-holdout-rule).
+  It uses manifest schema v3. The default rule, schema v2 and existing evidence
+  are unchanged.
+- `allowed_decision_rules` in `experiments/policy.json`. The default allows
+  `every-phase` only, so a repository opts in to the holdout rule and a pull
+  request cannot opt itself in.
+- `aek plan --decision-rule holdout` and `--validation-items` forecast it.
+- `aek noise` reports items that failed every baseline run and how often such an
+  item could still be solved. [When to leave them out](docs/PLANNING.md#items-that-never-move).
+
 - `aek discover --decisions FILE` counts attempts across sessions and
   pauses families in `aek rank` after five attempts without a decision
   change. Set `--review-after N` to choose the limit. A plan can include
