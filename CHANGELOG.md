@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-26)
+
+An opt-in rule that a small panel can pass, a way to find the next idea before
+spending on it, and a skill that works wherever it is installed. The default
+decision rule, schema v2 and existing evidence are unchanged: experiments
+recorded with 0.4.1 get the same verdicts and the same comparison reports.
+Version 0.5.0 was never released.
+
+**Upgrading.** Move the composite action's pin to this release before adding
+`allowed_decision_rules` to `experiments/policy.json`. Older versions refuse a
+policy key they do not know, and schema v3 manifests, rather than ignore them.
 
 Added
 
@@ -18,7 +28,6 @@ Added
 - `aek plan --decision-rule holdout` and `--validation-items` forecast it.
 - `aek noise` reports items that failed every baseline run and how often such an
   item could still be solved. [When to leave them out](docs/PLANNING.md#items-that-never-move).
-
 - `aek discover --decisions FILE` counts attempts across sessions and
   pauses families in `aek rank` after five attempts without a decision
   change. Set `--review-after N` to choose the limit. A plan can include
@@ -77,7 +86,7 @@ Changed
   for the null and detectable gains. Forecasts remain advisory. The
   acceptance rule and evidence schemas are unchanged.
 - The quickstart uses the pass/fail model and labels its synthetic example
-  of an underpowered run. The project version on main is 0.5.0.
+  of an underpowered run.
 
 - Skill and glossary: a holdout is consumed when anything seen in it
   influences the implementation, a success or a trace as much as a failure.

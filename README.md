@@ -74,9 +74,9 @@ a sealed phase. A promising candidate starts qualification with fresh evidence.
 
 ## Try it in five minutes
 
-You need Python 3.10 or newer and Git. For the published release use
-`python -m pip install agent-experiment-kit`. To try the latest commands and
-the matching quickstart, run these steps in a virtual environment.
+You need Python 3.10 or newer and Git. To use the kit, run
+`python -m pip install agent-experiment-kit`. To follow the quickstart, take a
+clone, which has the examples, and run these steps in a virtual environment.
 
 ```
 git clone https://github.com/raydeStar/agent-experiment-kit
