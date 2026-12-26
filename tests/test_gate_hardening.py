@@ -73,9 +73,15 @@ def experiment(root: Path, baseline: str, experiment_id: str) -> tuple[Path, dic
     return path, manifest
 
 
-def accept(root: Path, manifest: dict, baseline: str, candidate: str) -> Path:
+def accept(
+    root: Path,
+    manifest: dict,
+    baseline: str,
+    candidate: str,
+    cases: list[dict] | None = None,
+) -> Path:
     """Commit complete, passing evidence and an accepted verdict."""
-    cases = complete_runs(manifest)
+    cases = complete_runs(manifest) if cases is None else cases
     for case in cases:
         arm = case["result"]["arm"]
         case["result"]["source_sha"] = baseline if arm == "baseline" else candidate

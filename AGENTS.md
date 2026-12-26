@@ -26,8 +26,9 @@ make it in passing.
   evidence only; nothing here runs a model, a benchmark workload or an upload.
 - Schemas are versioned. A change that existing evidence would fail is a new
   schema version, not an edit.
-- `aek noise` and `aek plan` are advisory. They never read or write a manifest's
-  decision and must stay that way.
+- `aek noise`, `aek plan` and `aek choose` are advisory. They never read or write a
+  manifest's decision and must stay that way.
+- A rule in the skill needs a line in `docs/METHODS.md` that says what supports it.
 - Discovery is advisory. Keep private evidence out of shared method history,
   never load live statistics at a historical cutoff and never treat a probe
   as qualification evidence.
@@ -54,6 +55,7 @@ skills/                     the skill, in the layout shared with ECC
 agents/                     the independent experiment judge
 docs/                       lifecycle, acceptance rule, planning, glossary
 examples/quickstart/        one synthetic experiment, start to verdict
+examples/choosing/          simulation behind `aek choose`
 templates/                  policy, configuration, ledger, beliefs, verdict
 tests/                      behavioral tests on synthetic evidence
 ```

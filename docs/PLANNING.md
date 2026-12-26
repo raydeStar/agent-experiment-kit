@@ -105,6 +105,32 @@ Where only totals are visible, catching a true gain of 1 takes 10 run(s) of each
 
 If the target allows one run a day, that last line is a schedule.
 
+### When no affordable test can prove it
+
+You still have to decide what to carry forward. That takes far less evidence than a
+proof, because a wrong choice between two nearly equal versions costs little.
+
+```
+aek choose --baseline old --scores old 0.36 0.38 0.37 0.35 0.39 --scores new 0.395 --scores other 0.39 0.38 0.40 0.39
+```
+
+```
+version  runs     mean     lead  lead - 1 standard error
+other       4     0.39    +0.02  +0.0112
+new         1    0.395   +0.025  +0.0107
+old         5     0.37     (baseline)
+One version varies by 0.0131 (sd) from run to run. If all versions were equal, scores this far apart would come up 12% of the time.
+Carry forward other. Expect less than its measured +0.02: the best of several is partly luck. Proving +0.0112 takes about 17 new runs of each.
+This is a choice for the next step. It is not evidence of a gain.
+```
+
+`new` has the highest average, from one run. `other` is a little lower over four, and
+wins. Give it every run, the bad ones too. It keeps the baseline unless a version leads by
+more than one standard error. Two equal versions still swap about one time in six.
+Demand two standard errors when going back would be costly.
+[How well this works](METHODS.md#choosing-simulated) was simulated. The result never
+passes a phase and never supports a claim.
+
 ## 2. Plan the test
 
 For a fixed paired SD at the forecast effect, try this example.

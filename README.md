@@ -23,17 +23,32 @@ anyone, with or without a statistics background.
 
 ## Find a worthwhile idea first
 
-Ask the [skill](skills/evidence-first-experiments/SKILL.md) to find the most
-promising change and try to disprove it cheaply. No shortlist is required.
-It looks for differences between failures and unexpected successes, checks
-prior rejections and runs up to three offline probes in 15 minutes total.
-It can recommend stopping.
+Most changes are too small to see, so the idea matters more than the test. Ask the
+[skill](skills/evidence-first-experiments/SKILL.md) what limits your system. It splits
+the system into parts, finds which one fails, and swaps in a perfect version of it to
+see how much the whole could gain. Then it tries to kill the idea cheaply, before any
+score is bought. [Where each rule comes from](docs/METHODS.md) gives the evidence.
 
-With the current checkout installed, try `python examples/discovery/run.py`.
-In this [synthetic example](examples/discovery/ideas.json), every failed
-task had time left. Raising the deadline loses to investigating transient
-reads. [Discovery and replay](docs/DISCOVERY.md) explains how to use
-`aek discover`, `aek rank` and `aek replay` on your own evidence.
+## Choose when nothing can be proven
+
+Often no affordable test can prove a gain, and you still have to pick a version.
+Give `aek choose` every score you have:
+
+```
+aek choose --baseline old --scores old 0.36 0.38 0.37 0.35 0.39 --scores new 0.395 --scores other 0.39 0.38 0.40 0.39
+```
+
+It keeps the baseline unless a version leads by more than one standard error, so a
+single run needs a larger lead than several do. The answer is a choice for the next
+step, never evidence of a gain. `python examples/choosing/simulate.py` tests the rule on projects
+whose true gains are known.
+
+## Rank ideas by formula (experimental)
+
+`aek discover`, `aek rank` and `aek replay` list evidence, order ideas and save the
+decision. The weights in the ranking are invented and nothing yet shows that they pick
+better ideas. Try `python examples/discovery/run.py` and see
+[discovery and replay](docs/DISCOVERY.md).
 
 ## When progress stalls
 
@@ -223,7 +238,8 @@ harnesses, so the two install side by side.
 | [Principles](PRINCIPLES.md) | The seven ideas, in plain language |
 | [Quickstart](examples/quickstart/README.md) | One synthetic experiment, start to verdict |
 | [Experiment lifecycle](docs/EXPERIMENT_LIFECYCLE.md) | Every step, file and rule |
-| [Planning](docs/PLANNING.md) | Noise measurement and whether a test can pass |
+| [Where each rule comes from](docs/METHODS.md) | The evidence for the method, and its limits |
+| [Planning](docs/PLANNING.md) | Noise measurement, whether a test can pass, and choosing when none can |
 | [Project checkpoint](docs/PROJECT_CHECKPOINT.md) | Ceiling, hit rate and when to stop |
 | [Scientific acceptance](docs/SCIENTIFIC_ACCEPTANCE.md) | The decision rule |
 | [Repository integration](docs/REPOSITORY_INTEGRATION.md) | CI setup |

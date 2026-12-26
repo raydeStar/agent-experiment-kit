@@ -82,7 +82,8 @@ aek --repository-root . init \
 
 On a small panel, consider `--decision-rule holdout`. It lets development and its
 repeat show the gain and leaves the proof to unseen items. The repository's
-policy must allow it. See
+policy must allow it, and both item sets must be sealed with
+`--development-item-set` and `--validation-item-set`. See
 [the holdout rule](SCIENTIFIC_ACCEPTANCE.md#the-holdout-rule).
 
 In PowerShell, end each line with a backtick instead of a backslash.

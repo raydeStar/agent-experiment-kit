@@ -51,9 +51,9 @@ sealed with `--decision-rule holdout` (schema v3) divides the work differently:
 | Exact repeat | lower bound reaches it | observed difference reaches it, again |
 | Validation, on unseen items | lower bound reaches it | lower bound reaches it |
 
-Seen items show the gain. Unseen items prove it. Everything else is unchanged:
-the seal, the pairing, the sample size, the guardrails, the order of phases and
-one attempt per arm per phase.
+Seen items show the gain. Unseen items prove it. The pairing, the guardrails, the
+order of phases and one attempt per arm per phase are unchanged. The seal has to
+hold more, as listed below.
 
 Both rules make the same promise about new items, because both end with the
 same test on them. What the holdout rule gives up is the extra protection of
@@ -76,6 +76,24 @@ every 54 items never solvable, minimum delta 0.02.
 The last row is why the phases are not pooled into one bound. A pooled version
 was simulated first. It found honest gains more often, at 78% for six tasks, and
 also accepted 43% of candidates that had only learned their development items.
+
+Because one phase carries the whole proof, the rule asks more of the seal and of the
+unseen items than the default rule does.
+
+It cannot be sealed unless:
+
+- both item sets are sealed too (`aek init --development-item-set` and
+  `--validation-item-set`), so losing items cannot be left out afterwards and the run
+  cannot be stopped while it is ahead;
+- the confidence level is at least 0.9 and the minimum sample size at least 20.
+
+Validation does not pass, whatever its bound says, when:
+
+- an earlier run of any phase, a product check included, used the same item id or input.
+  Give unseen items ids of their own;
+- development had not shown the gain before the unseen items were run.
+
+Such an experiment can still be closed as rejected, inconclusive or blocked.
 
 The repository opts in, not the author. Add the rule to
 `experiments/policy.json`; as with every policy change, a pull request is judged
@@ -104,14 +122,15 @@ evidence fabrication is in scope.
 - **What is resampled.** The bootstrap resamples items. Drift between runs, and
   items that are not independent of one another, such as many tasks from one
   repository, are outside the bound.
-- **The item set is not sealed.** The manifest seals the holdout's identity,
+- **The item set is not sealed under the default rule.** The manifest seals the holdout's identity,
   not the list of items in either set. The gate checks that both arms cover the
   same items and that no input is counted twice. It cannot know that items were
   left out. Put item-set fingerprints in the sealed configuration snapshot when
   that matters.
 - **The holdout rule leans on the holdout.** Validation is the only phase that
   proves anything, so a holdout that leaked into the design is no longer caught
-  by two other bounds. Spend each holdout once.
+  by two other bounds. Spend each holdout once. The gate cannot know that an item was
+  seen before if it carries a new id and a changed input.
 - **Holdout reuse.** Two experiments may name the same holdout. The gate does
   not track reuse across experiments; retiring a consumed holdout is a
   discipline, not a check.

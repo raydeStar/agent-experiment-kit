@@ -57,7 +57,8 @@ Two consequences are worth knowing before you rely on it:
 - **The pull request is judged by the target branch's policy.** A change to
   `experiments/policy.json` takes effect once it has merged, so a pull request
   cannot remove its own protection. A repository adding its first policy file
-  is judged by the new one.
+  is judged by the new one, except for `allowed_decision_rules`: an experiment under
+  the holdout rule fails until a policy that allows it has merged.
 - **An acceptance holds only while its sealed baseline is the merge base.** If
   the target branch moves after the experiment was sealed, the experiment no
   longer authorizes the change: rebase and measure again, or merge promptly.

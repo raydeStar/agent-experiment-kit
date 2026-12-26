@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+Added
+
+- `aek choose` picks the version to carry forward when no affordable test can prove a
+  gain. It keeps the baseline unless a version leads by more than one standard error. It
+  is advisory and never evidence. `examples/choosing/simulate.py` tests the rule.
+- [Where each rule comes from](docs/METHODS.md): the evidence for every rule in the skill,
+  its limits, and what was taken out.
+- `aek init` accepts a JSON file of items for `--development-item-set` and
+  `--validation-item-set`, and refuses two files that share an item.
+
+Changed
+
+- The skill is rewritten around three questions: learn, choose or claim. It is less than
+  half its former length. Fixed budgets and `aek rank` are no longer part of it. The
+  commands remain and are marked experimental.
+- **The holdout rule asks for more.** Both item sets must be sealed, no earlier run may
+  have used an unseen item's id or input, development must pass before the unseen items
+  are run, the confidence level must be at least 0.9 and the minimum sample size at
+  least 20. Each closes a way in which bad evidence was accepted. Schema v3 keeps its
+  number because no release has carried it yet: experiments sealed under this rule with
+  an unreleased version must be sealed again. The default rule judges as before.
+- With `--changed-base`, an experiment whose decision rule the target branch does not
+  allow fails, even when it touches no protected path or the branch has no policy file.
+
+Fixed
+
+- Under the holdout rule, a shown gain exactly equal to the minimum delta no longer
+  fails on floating-point rounding.
+- A malformed `allowed_decision_rules` or `allowed_claim_lanes` is reported as a policy
+  error instead of a crash.
+
 ## 0.6.0 (2026-12-26)
 
 An opt-in rule that a small panel can pass, a way to find the next idea before
