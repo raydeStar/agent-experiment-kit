@@ -24,6 +24,10 @@ only, stop before edits or live work. Check relevant prior attempts, baseline,
 configuration and available evidence. Respect existing authorizations and
 stop conditions. Never inspect hidden answers or weaken the evaluator.
 
+Run `aek --version` first. This skill needs 0.6.0 or newer: older releases
+have no `discover`, `rank`, `replay`, `diagnose` or `screen` command. If the
+version is older or missing, say so and follow the same rules by hand.
+
 ## Find the next idea without waiting for a shortlist
 
 Start here on an open-ended request, a failed screen, a stall or exhausted
@@ -88,7 +92,7 @@ Use `aek rank` for reproducible ordering and `aek replay` to check a saved
 decision. Keep the receipt private. When the CLI is unavailable, use the
 same decision rules manually, label the result and stay on the same clock.
 Never import future evidence or current method statistics into a replay.
-For input examples and opt-in outcome tracking see [discovery](../../docs/DISCOVERY.md).
+For input examples and opt-in outcome tracking see [discovery][discovery].
 
 ## Check prior work before another iteration
 
@@ -105,7 +109,7 @@ Record source links, revision, local choice before and after reading,
 transfer limits and a local falsifier. Use `--source` for the private
 note and `prior_work` in the plan. Explain what changed or why the local
 choice stands. An outside score cannot qualify a candidate or reopen a
-rejection. See [prior work](../../docs/PRIOR_WORK.md).
+rejection. See [prior work][prior-work].
 
 ## When progress stalls
 
@@ -114,7 +118,7 @@ conditions. At a checkpoint, count distinct causal explanations alongside
 attempts and cost. Record the `family` of each new idea. If another variant
 targets the last failed bottleneck, name the evidence that changed.
 
-- In ongoing work, start or reuse one private [decision log](../../templates/decisions.csv)
+- In ongoing work, start or reuse one private [decision log][decisions]
   when authorized. Append one row per attempt, including blocked attempts.
   Use `changed` only for a fresh local observation that changes the next
   action. A useful negative can count. Use `unchanged` or `blocked`
@@ -149,7 +153,7 @@ targets the last failed bottleneck, name the evidence that changed.
   all trials. Never use future prices as an oracle or treat overlapping
   windows as independent items. Preserve sealed dates and paper-only scope.
 
-See [research when stalled](../../docs/RESEARCH_WHEN_STALLED.md) for
+See [research when stalled][research-when-stalled] for
 the small factorial design, source notes and a worked example.
 
 ## Start with the decision
@@ -159,7 +163,7 @@ the small factorial design, source notes and a worked example.
    reopen conditions. Bound the opportunity using the fraction of items the
    change could affect and their score caps. An observed best is an estimate.
 2. **Probe.** For a reversible check on public or already-consumed inputs,
-   use `templates/exploration-plan.md`. Prefer offline replay. Record the
+   use [`templates/exploration-plan.md`][exploration-plan]. Prefer offline replay. Record the
    observable, eligible inputs, spend limit and stop/advance rules before
    testing. Skip calibration and manifests for a behavior question.
 3. **Compare scores.** Use matching calibration and a prediction before
@@ -189,8 +193,8 @@ nothing to observe and say why.
 
 ## Measure the instrument before judging scores
 
-See `docs/PLANNING.md` and `docs/PROJECT_CHECKPOINT.md`. For complete
-qualification steps see `docs/EXPERIMENT_LIFECYCLE.md`.
+See [`docs/PLANNING.md`][planning] and [`docs/PROJECT_CHECKPOINT.md`][project-checkpoint]. For complete
+qualification steps see [`docs/EXPERIMENT_LIFECYCLE.md`][experiment-lifecycle].
 
 1. Reuse diagnostics only for matching model, runtime, evaluator, limits,
    environment and items. Fill gaps to at least two unchanged runs,
@@ -352,7 +356,7 @@ history. Record lessons that change the workflow with their evidence.
 ## Related Skills
 
 This skill decides acceptance. It works beside general harness skills, such as
-those in ECC, which cover the surrounding work. See `docs/USING_WITH_ECC.md`.
+those in ECC, which cover the surrounding work. See [`docs/USING_WITH_ECC.md`][using-with-ecc].
 
 - `eval-harness`: defining evals and graders. Its pass@k figures are
   diagnostics here.
@@ -364,3 +368,13 @@ those in ECC, which cover the surrounding work. See `docs/USING_WITH_ECC.md`.
   guardrail ring.
 - `continuous-learning-v2`: capturing lessons between experiments. Freeze it
   during one.
+
+[decisions]: https://github.com/raydeStar/agent-experiment-kit/blob/main/templates/decisions.csv
+[discovery]: https://github.com/raydeStar/agent-experiment-kit/blob/main/docs/DISCOVERY.md
+[experiment-lifecycle]: https://github.com/raydeStar/agent-experiment-kit/blob/main/docs/EXPERIMENT_LIFECYCLE.md
+[exploration-plan]: https://github.com/raydeStar/agent-experiment-kit/blob/main/templates/exploration-plan.md
+[planning]: https://github.com/raydeStar/agent-experiment-kit/blob/main/docs/PLANNING.md
+[prior-work]: https://github.com/raydeStar/agent-experiment-kit/blob/main/docs/PRIOR_WORK.md
+[project-checkpoint]: https://github.com/raydeStar/agent-experiment-kit/blob/main/docs/PROJECT_CHECKPOINT.md
+[research-when-stalled]: https://github.com/raydeStar/agent-experiment-kit/blob/main/docs/RESEARCH_WHEN_STALLED.md
+[using-with-ecc]: https://github.com/raydeStar/agent-experiment-kit/blob/main/docs/USING_WITH_ECC.md

@@ -60,6 +60,20 @@ def test_skill_frontmatter_is_portable_across_harnesses() -> None:
     assert len(body.splitlines()) < 500
 
 
+def test_skill_links_survive_being_copied_elsewhere() -> None:
+    # The skill is read from three folders here and from any project it is
+    # installed in. A relative link only works from one of them.
+    body = SKILL.read_text(encoding="utf-8")
+    assert not re.findall(r"\]\((?!https?://|#)", body), "relative link in the skill"
+    base = "https://github.com/raydeStar/agent-experiment-kit/blob/main/"
+    defined = dict(re.findall(r"^\[([^\]]+)\]: (\S+)$", body, re.MULTILINE))
+    used = set(re.findall(r"\]\[([^\]]+)\]", body))
+    assert used and used == set(defined)
+    for url in defined.values():
+        assert url.startswith(base)
+        assert (ROOT / url.removeprefix(base)).is_file(), f"{url} has no source file"
+
+
 def test_plugin_manifests_use_the_shapes_each_harness_expects() -> None:
     claude = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text("utf-8"))
     assert claude["skills"] == ["./skills/"]
