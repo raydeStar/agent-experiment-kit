@@ -68,6 +68,13 @@ Changed
   influences the implementation, a success or a trace as much as a failure.
   The wording used to name failures only.
 
+Fixed
+
+- The skill's links work from every copy. They were relative to `skills/`,
+  so they led nowhere from `.agents/`, `.codex/` or another project.
+- The skill checks the installed `aek` version before relying on commands
+  that 0.4.1 does not have.
+
 ## 0.4.1 (2026-12-01)
 
 Maintenance release. The gate, the decision rule and all three schemas are
