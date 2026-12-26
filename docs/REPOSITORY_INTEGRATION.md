@@ -13,7 +13,9 @@ an accepted experiment.
 
 `allowed_decision_rules` says which acceptance rules your repository honors. The
 default is `every-phase` alone. Add `holdout` to accept experiments sealed with
-[the holdout rule](SCIENTIFIC_ACCEPTANCE.md#the-holdout-rule).
+[the holdout rule](SCIENTIFIC_ACCEPTANCE.md#the-holdout-rule). The key needs
+version 0.6.0 or newer. Older versions stop on a policy key they do not know, so
+update the pinned action first, or leave the key out.
 
 Without a policy file nothing is protected: the gate still validates every
 experiment in the repository, but it does not block other changes.
